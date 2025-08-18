@@ -416,51 +416,92 @@ func TestProviderInitialization(t *testing.T) {
 	// This test would ideally use the Terraform provider testing framework
 	// For now, we'll test basic compilation and import
 
-	t.Run("import_check", func(t *testing.T) {
-		// Create a temporary Go file that imports the provider
-		tempDir := t.TempDir()
-
-		testFile := filepath.Join(tempDir, "test.go")
-		testContent := `package main
-
-import (
-	"github.com/hashicorp/terraform-provider-umbrella/internal/provider"
-)
-
-func main() {
-	p := provider.NewProvider()
-	if p == nil {
-		panic("provider is nil")
-	}
-}
-`
-
-		err := os.WriteFile(testFile, []byte(testContent), 0644)
+	t.Run("provider_build_check", func(t *testing.T) {
+		// Get the project root directory
+		projectRoot, err := getProjectRoot()
 		if err != nil {
-			t.Fatalf("Failed to write test file: %v", err)
+			t.Fatalf("Failed to find project root: %v", err)
 		}
 
-		// Initialize go module in temp dir
-		goModContent := `module test
-
-go 1.21
-
-replace github.com/hashicorp/terraform-provider-umbrella => ../..
-
-require github.com/hashicorp/terraform-provider-umbrella v0.0.0-00010101000000-000000000000
-`
-
-		err = os.WriteFile(filepath.Join(tempDir, "go.mod"), []byte(goModContent), 0644)
+		// Change to project root for building
+		originalDir, err := os.Getwd()
 		if err != nil {
-			t.Fatalf("Failed to write go.mod: %v", err)
+			t.Fatalf("Failed to get current directory: %v", err)
+		}
+		defer os.Chdir(originalDir)
+
+		err = os.Chdir(projectRoot)
+		if err != nil {
+			t.Fatalf("Failed to change to project root: %v", err)
 		}
 
-		// Try to build the test file
+		// Build the provider to ensure it compiles correctly
+		// Set up temporary cache directories to avoid permission issues
+		tempCache := t.TempDir()
 		cmd := exec.Command("go", "build", ".")
-		cmd.Dir = tempDir
+		cmd.Env = append(os.Environ(),
+			"GOCACHE="+filepath.Join(tempCache, "gocache"),
+			"GOMODCACHE="+filepath.Join(tempCache, "gomodcache"),
+		)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("Failed to build test import: %v\nOutput: %s", err, output)
+			t.Fatalf("Failed to build provider: %v\nOutput: %s", err, output)
+		}
+
+		// Check that the binary was created
+		binaryName := "terraform-provider-restapi"
+		if runtime.GOOS == "windows" {
+			binaryName += ".exe"
+		}
+
+		if _, err := os.Stat(binaryName); os.IsNotExist(err) {
+			t.Fatalf("Provider binary was not created: %s", binaryName)
+		}
+
+		// Clean up the binary
+		os.Remove(binaryName)
+	})
+
+	t.Run("module_validation", func(t *testing.T) {
+		// Get the project root directory
+		projectRoot, err := getProjectRoot()
+		if err != nil {
+			t.Fatalf("Failed to find project root: %v", err)
+		}
+
+		// Change to project root
+		originalDir, err := os.Getwd()
+		if err != nil {
+			t.Fatalf("Failed to get current directory: %v", err)
+		}
+		defer os.Chdir(originalDir)
+
+		err = os.Chdir(projectRoot)
+		if err != nil {
+			t.Fatalf("Failed to change to project root: %v", err)
+		}
+
+		// Set up temporary cache directories to avoid permission issues
+		tempCache := t.TempDir()
+		envVars := append(os.Environ(),
+			"GOCACHE="+filepath.Join(tempCache, "gocache"),
+			"GOMODCACHE="+filepath.Join(tempCache, "gomodcache"),
+		)
+
+		// Run go mod tidy to ensure dependencies are correct
+		cmd := exec.Command("go", "mod", "tidy")
+		cmd.Env = envVars
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("go mod tidy failed: %v\nOutput: %s", err, output)
+		}
+
+		// Verify the module compiles
+		cmd = exec.Command("go", "build", "./...")
+		cmd.Env = envVars
+		output, err = cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("Module compilation failed: %v\nOutput: %s", err, output)
 		}
 	})
 }

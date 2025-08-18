@@ -244,10 +244,6 @@ func TestAPIClient(t *testing.T) {
 		// Echo the request method and path
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		response := map[string]string{
-			"method": r.Method,
-			"path":   r.URL.Path,
-		}
 
 		// Simple JSON response
 		w.Write([]byte(`{"status": "ok"}`))

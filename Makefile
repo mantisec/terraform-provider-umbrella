@@ -20,15 +20,19 @@ all: build
 build:
 	@echo "Building $(BINARY_NAME) for $(GOOS)/$(GOARCH)"
 	@if [ "$(GOOS)" = "windows" ]; then \
-		go build -o $(BINARY_NAME).exe; \
+		GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomodcache go build -o $(BINARY_NAME).exe; \
 	else \
-		go build -o $(BINARY_NAME); \
+		GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomodcache go build -o $(BINARY_NAME); \
 	fi
 
 # Build for specific OS/Architecture
 .PHONY: build-cross
 build-cross:
-	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -o $(BINARY_NAME)-$(GOOS)-$(GOARCH)
+	@if [ "$(GOOS)" = "windows" ]; then \
+		GOOS=$(GOOS) GOARCH=$(GOARCH) GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomodcache go build -o $(BINARY_NAME)-$(GOOS)-$(GOARCH).exe; \
+	else \
+		GOOS=$(GOOS) GOARCH=$(GOARCH) GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomodcache go build -o $(BINARY_NAME)-$(GOOS)-$(GOARCH); \
+	fi
 
 # Run unit tests (exclude integration tests)
 .PHONY: test

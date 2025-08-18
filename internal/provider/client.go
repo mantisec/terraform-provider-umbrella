@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -241,7 +242,7 @@ func (c *APIClient) Do(ctx context.Context, method, path string, body []byte) (*
 	fullURL := strings.TrimRight(c.config.BaseURL, "/") + "/" + strings.TrimLeft(path, "/")
 
 	// Create request
-	var reqBody *bytes.Reader
+	var reqBody io.Reader
 	if body != nil {
 		reqBody = bytes.NewReader(body)
 	}

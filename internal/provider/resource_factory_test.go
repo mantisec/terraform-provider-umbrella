@@ -2,6 +2,7 @@ package provider
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -307,7 +308,7 @@ func TestResourceRegistry_RegisterResource_ValidationErrors(t *testing.T) {
 			if tt.expectError {
 				if err == nil {
 					t.Error("Expected validation error, got nil")
-				} else if tt.errorMsg != "" && !contains(err.Error(), tt.errorMsg) {
+				} else if tt.errorMsg != "" && !strings.Contains(err.Error(), tt.errorMsg) {
 					t.Errorf("Expected error to contain '%s', got '%s'", tt.errorMsg, err.Error())
 				}
 			} else {
@@ -478,24 +479,6 @@ func TestExampleResourceFactoryUsage(t *testing.T) {
 			t.Errorf("Constructor %d returned nil resource", i)
 		}
 	}
-}
-
-// Helper function to check if a string contains a substring
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr ||
-		(len(s) > len(substr) &&
-			(s[:len(substr)] == substr ||
-				s[len(s)-len(substr):] == substr ||
-				findSubstring(s, substr))))
-}
-
-func findSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
 
 // TestResourceFactoryConfigurationIntegrity tests that configurations maintain integrity

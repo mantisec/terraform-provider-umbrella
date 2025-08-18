@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -51,7 +52,7 @@ func TestGetTunnelResourceConfig(t *testing.T) {
 
 	for _, path := range endpointPaths {
 		for _, param := range expectedParams {
-			if !contains(path, param) {
+			if !strings.Contains(path, param) {
 				t.Errorf("Expected endpoint '%s' to contain parameter '%s'", path, param)
 			}
 		}
@@ -416,7 +417,8 @@ func TestGenerateAttribute(t *testing.T) {
 					}
 
 					// Check element type
-					var expectedElementType types.Type = types.StringType
+					var expectedElementType interface{}
+					expectedElementType = types.StringType
 					if tt.config.ElementType == "int64" {
 						expectedElementType = types.Int64Type
 					} else if tt.config.ElementType == "bool" {
@@ -522,7 +524,7 @@ func TestEndpointConfig_Structure(t *testing.T) {
 	// Verify parameterized endpoints contain {id} placeholder
 	parameterizedEndpoints := []string{endpoints.Read, endpoints.Update, endpoints.Delete}
 	for i, endpoint := range parameterizedEndpoints {
-		if !contains(endpoint, "{id}") {
+		if !strings.Contains(endpoint, "{id}") {
 			operations := []string{"Read", "Update", "Delete"}
 			t.Errorf("%s endpoint should contain {id} parameter: %s", operations[i], endpoint)
 		}
