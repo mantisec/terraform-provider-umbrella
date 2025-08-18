@@ -175,22 +175,7 @@ func (r *ResourceRegistry) validateResourceConfig(config *ResourceConfig) error 
 // -----------------------------------------------------------------------------
 // Configuration Loading Helpers
 // -----------------------------------------------------------------------------
-
-// LoadResourceConfigFromFile loads a resource configuration from a file
-// This is a placeholder for future file-based configuration loading
-func LoadResourceConfigFromFile(filepath string) (*ResourceConfig, error) {
-	// TODO: Implement YAML/JSON configuration file loading
-	// For now, return an error indicating this is not yet implemented
-	return nil, fmt.Errorf("file-based configuration loading not yet implemented")
-}
-
-// LoadResourceConfigsFromDirectory loads all resource configurations from a directory
-// This is a placeholder for future directory-based configuration loading
-func LoadResourceConfigsFromDirectory(dirpath string) ([]*ResourceConfig, error) {
-	// TODO: Implement directory-based configuration loading
-	// For now, return an error indicating this is not yet implemented
-	return nil, fmt.Errorf("directory-based configuration loading not yet implemented")
-}
+// Note: Configuration loading functions are implemented in config_loader.go
 
 // -----------------------------------------------------------------------------
 // Example Usage Patterns

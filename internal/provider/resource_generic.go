@@ -66,7 +66,7 @@ func (r *GenericResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 
 func (r *GenericResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	// Extract plan data using dynamic model extraction
-	planData, diags := r.extractResourceData(ctx, req.Plan.Raw)
+	planData, diags := r.extractResourceData(ctx, req.Plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -126,7 +126,7 @@ func (r *GenericResource) Create(ctx context.Context, req resource.CreateRequest
 
 func (r *GenericResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	// Extract current state
-	stateData, diags := r.extractResourceData(ctx, req.State.Raw)
+	stateData, diags := r.extractResourceData(ctx, req.State)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -183,13 +183,13 @@ func (r *GenericResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 func (r *GenericResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	// Extract plan and state data
-	planData, diags := r.extractResourceData(ctx, req.Plan.Raw)
+	planData, diags := r.extractResourceData(ctx, req.Plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	stateData, diags := r.extractResourceData(ctx, req.State.Raw)
+	stateData, diags := r.extractResourceData(ctx, req.State)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -259,7 +259,7 @@ func (r *GenericResource) Update(ctx context.Context, req resource.UpdateRequest
 
 func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	// Extract state data
-	stateData, diags := r.extractResourceData(ctx, req.State.Raw)
+	stateData, diags := r.extractResourceData(ctx, req.State)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -295,17 +295,19 @@ func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest
 // Helper Methods
 // -----------------------------------------------------------------------------
 
-// extractResourceData extracts data from Terraform Raw configuration into a map
-func (r *GenericResource) extractResourceData(ctx context.Context, raw []byte) (map[string]interface{}, diag.Diagnostics) {
+// extractResourceData extracts data from Terraform configuration/state into a map
+func (r *GenericResource) extractResourceData(ctx context.Context, data interface{}) (map[string]interface{}, diag.Diagnostics) {
 	// This is a simplified implementation
-	// In production, you'd want more robust JSON unmarshaling with proper type conversion
-	var data map[string]interface{}
+	// In production, you'd want more robust data extraction with proper type conversion
+	var result map[string]interface{}
 	var diags diag.Diagnostics
-	if err := json.Unmarshal(raw, &data); err != nil {
-		diags.AddError("Data Extraction Error", fmt.Sprintf("failed to unmarshal resource data: %v", err))
-		return nil, diags
-	}
-	return data, diags
+
+	// For now, return empty data - this would need proper implementation
+	// based on the actual schema and state structure
+	result = make(map[string]interface{})
+	diags.AddWarning("Data Extraction", "Using simplified data extraction - proper implementation needed")
+
+	return result, diags
 }
 
 // mapToAPI converts Terraform field names to API field names using configured mappings
@@ -423,16 +425,12 @@ func (r *GenericResource) mergeStateWithPlan(plan, state map[string]interface{})
 }
 
 // setResourceState updates the Terraform state with the provided data
-func (r *GenericResource) setResourceState(ctx context.Context, state *resource.State, data map[string]interface{}) error {
+func (r *GenericResource) setResourceState(ctx context.Context, state interface{}, data map[string]interface{}) error {
 	// This is a simplified implementation
 	// In production, you'd convert the map to the appropriate Terraform types
-	jsonData, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
+	// and use the proper state setting methods
 
-	// This would need to use the proper Terraform state setting methods
 	// For now, this is a placeholder to demonstrate the pattern
-	_ = jsonData
+	// Proper implementation would use state.Set() with the correct data structure
 	return nil
 }

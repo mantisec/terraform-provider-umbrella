@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -196,7 +197,7 @@ func generateAttribute(config AttributeConfig) schema.Attribute {
 			Description: config.Description,
 		}
 	case "list":
-		elementType := types.StringType
+		var elementType attr.Type = types.StringType
 		if config.ElementType == "int64" {
 			elementType = types.Int64Type
 		} else if config.ElementType == "bool" {
