@@ -18,26 +18,28 @@ type providerModel struct {
 	APIKey    types.String `tfsdk:"api_key"`
 	APISecret types.String `tfsdk:"api_secret"`
 	OrgID     types.String `tfsdk:"org_id"`
+	BaseURL   types.String `tfsdk:"base_url"`
 }
 
-type umbrellaProvider struct{ client *apiClient }
+type restapiProvider struct{ client *BackwardCompatClient }
 
-func NewProvider() provider.Provider { return &umbrellaProvider{} }
+func NewProvider() provider.Provider { return &restapiProvider{} }
 
 // -----------------------------------------------------------------------------
 // Provider metadata & schema
 // -----------------------------------------------------------------------------
-func (p *umbrellaProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
-	resp.TypeName = "umbrella"
+func (p *restapiProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "restapi"
 }
 
-func (p *umbrellaProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+func (p *restapiProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = pschema.Schema{
-		Description: "Provider for Cisco Umbrella Secure Web Gateway REST API.",
+		Description: "Generic REST API Provider for Terraform.",
 		Attributes: map[string]pschema.Attribute{
-			"api_key":    pschema.StringAttribute{Required: true, Sensitive: true, Description: "Umbrella API key (client ID)."},
-			"api_secret": pschema.StringAttribute{Required: true, Sensitive: true, Description: "Umbrella API secret (client secret)."},
-			"org_id":     pschema.StringAttribute{Required: true, Description: "Umbrella organisation ID."},
+			"api_key":    pschema.StringAttribute{Required: true, Sensitive: true, Description: "API key for authentication (client ID)."},
+			"api_secret": pschema.StringAttribute{Required: true, Sensitive: true, Description: "API secret for authentication (client secret)."},
+			"org_id":     pschema.StringAttribute{Required: true, Description: "Organization ID."},
+			"base_url":   pschema.StringAttribute{Optional: true, Description: "Custom API base URL."},
 		},
 	}
 }
@@ -45,14 +47,20 @@ func (p *umbrellaProvider) Schema(_ context.Context, _ provider.SchemaRequest, r
 // -----------------------------------------------------------------------------
 // Provider configuration – create API client
 // -----------------------------------------------------------------------------
-func (p *umbrellaProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+func (p *restapiProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	var cfg providerModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	client, err := newAPIClient(ctx, cfg.APIKey.ValueString(), cfg.APISecret.ValueString(), cfg.OrgID.ValueString())
+	// Use custom base URL if provided, otherwise use default
+	baseURL := cfg.BaseURL.ValueString()
+	if baseURL == "" {
+		baseURL = "https://api.umbrella.com" // Default URL for backward compatibility
+	}
+
+	client, err := newAPIClient(ctx, cfg.APIKey.ValueString(), cfg.APISecret.ValueString(), cfg.OrgID.ValueString(), baseURL)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to authenticate", err.Error())
 		return
@@ -63,16 +71,24 @@ func (p *umbrellaProvider) Configure(ctx context.Context, req provider.Configure
 }
 
 // -----------------------------------------------------------------------------
-// Provider resources & data-sources
+// Provider resources & data-sources - Generic Resource Registration
 // -----------------------------------------------------------------------------
-func (p *umbrellaProvider) Resources(_ context.Context) []func() resource.Resource {
-	return []func() resource.Resource{
-		NewDestinationListResource,
-		NewDestinationResource,
-		NewTunnelResource,
-		NewSAMLResource,
-		NewRulesetResource,
-		NewRuleResource,
+func (p *restapiProvider) Resources(_ context.Context) []func() resource.Resource {
+	// Create resource factory and registry
+	factory := NewResourceFactory("restapi", p.client)
+	registry := NewResourceRegistry(factory)
+
+	// Register built-in resources using the new generic system
+	if err := registry.RegisterBuiltInResources(); err != nil {
+		// In production, this would be handled differently
+		// For now, fall back to hardcoded resources if registration fails
+		return []func() resource.Resource{
+			NewTunnelResource,
+		}
 	}
+
+	// Return dynamically registered resource constructors
+	return registry.GetResourceConstructors()
 }
-func (p *umbrellaProvider) DataSources(_ context.Context) []func() datasource.DataSource { return nil }
+
+func (p *restapiProvider) DataSources(_ context.Context) []func() datasource.DataSource { return nil }

@@ -5,7 +5,7 @@ import (
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/mantisec/terraform-provider-umbrella/internal/provider"
+	"github.com/mantisec/terraform-provider-restapi/internal/provider"
 )
 
 // -----------------------------------------------------------------------------

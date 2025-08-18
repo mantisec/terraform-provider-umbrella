@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Create Release Script for terraform-provider-umbrella
+# Generic Terraform Provider Release Script
 # This script helps create new releases by tagging and pushing to trigger the release workflow
 
 set -e
@@ -149,8 +149,11 @@ git push origin "$new_version"
 
 print_success "Tag $new_version created and pushed!"
 print_status "GitHub Actions will now build and create the release."
-print_status "Check the progress at: https://github.com/$(git config --get remote.origin.url | sed 's/.*github.com[:/]\([^.]*\).*/\1/')/actions"
+
+# Extract repository info dynamically
+REPO_URL=$(git config --get remote.origin.url | sed 's/.*github.com[:/]\([^.]*\).*/\1/')
+print_status "Check the progress at: https://github.com/${REPO_URL}/actions"
 
 echo
 print_success "Release process initiated! 🎉"
-print_status "The release will be available at: https://github.com/$(git config --get remote.origin.url | sed 's/.*github.com[:/]\([^.]*\).*/\1/')/releases"
+print_status "The release will be available at: https://github.com/${REPO_URL}/releases"

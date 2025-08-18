@@ -1,0 +1,71 @@
+# Example Provider Configuration
+# This demonstrates how provider settings can be externalized from code
+
+provider:
+  name: "restapi"
+  version: "1.0.0"
+  description: "Generic REST API Provider for Terraform"
+
+  # API client configuration
+  api:
+    base_url: "https://api.umbrella.com"
+    timeout: "30s"
+    retry_attempts: 3
+    retry_delay: "1s"
+
+  # Authentication configuration
+  authentication:
+    type: "oauth2_client_credentials"
+    config:
+      token_url: "/auth/v2/token"
+      scopes: ["read", "write"]
+
+  # Provider schema for Terraform configuration
+  provider_schema:
+    attributes:
+      api_key:
+        type: "string"
+        required: true
+        sensitive: true
+        description: "API key for authentication (client ID)"
+      api_secret:
+        type: "string"
+        required: true
+        sensitive: true
+        description: "API secret for authentication (client secret)"
+      org_id:
+        type: "string"
+        required: true
+        description: "Organization ID"
+      base_url:
+        type: "string"
+        optional: true
+        description: "Custom API base URL (overrides default)"
+
+  # Default HTTP headers
+  default_headers:
+    User-Agent: "terraform-provider-restapi/1.0.0"
+    Accept: "application/json"
+    Content-Type: "application/json"
+
+  # Resource discovery and registration
+  resources:
+    # Resources can be loaded from external files
+    config_directory: "./configs/resources"
+    # Or defined inline
+    builtin:
+      - "tunnel"
+
+  # Optional: Custom extension points
+  extensions:
+    auth_providers:
+      - "oauth2_client_credentials"
+      - "api_key"
+      - "bearer_token"
+    field_transformers:
+      - "snake_case_to_camel_case"
+      - "iso_date_formatter"
+    validators:
+      - "ip_address"
+      - "cidr_blocks"
+      - "email_format"

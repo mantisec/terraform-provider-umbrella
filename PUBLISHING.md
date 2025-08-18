@@ -1,6 +1,6 @@
 # Publishing to Terraform Registry
 
-This document explains how to set up and publish the Terraform Provider for Cisco Umbrella to the Terraform Registry.
+This document explains how to set up and publish this generic REST API Terraform Provider to the Terraform Registry.
 
 ## Prerequisites
 
@@ -35,15 +35,16 @@ Add the following secrets to your GitHub repository (`Settings > Secrets and var
 ### 3. Repository Configuration
 
 Ensure your repository follows the naming convention:
+
 - Repository name: `terraform-provider-{NAME}`
-- For this provider: `terraform-provider-umbrella`
+- Replace `{NAME}` with your specific provider name (e.g., `terraform-provider-myapi`)
 
 ### 4. Terraform Registry Setup
 
 1. Go to [registry.terraform.io](https://registry.terraform.io)
 2. Sign in with your GitHub account
 3. Click "Publish" > "Provider"
-4. Select your repository (`terraform-provider-umbrella`)
+4. Select your repository (`terraform-provider-{YOUR_PROVIDER_NAME}`)
 5. Follow the verification steps
 
 ## Release Process
@@ -51,12 +52,14 @@ Ensure your repository follows the naming convention:
 ### Creating a Release
 
 1. **Tag your release** following semantic versioning:
+
    ```bash
    git tag v1.0.0
    git push origin v1.0.0
    ```
 
 2. **GitHub Actions will automatically**:
+
    - Build binaries for multiple platforms
    - Sign the release with your GPG key
    - Create checksums
@@ -70,6 +73,7 @@ Ensure your repository follows the naming convention:
 ### Version Numbering
 
 Follow [Semantic Versioning](https://semver.org/):
+
 - `v1.0.0` - Major release
 - `v1.1.0` - Minor release (new features)
 - `v1.0.1` - Patch release (bug fixes)
@@ -79,28 +83,36 @@ Follow [Semantic Versioning](https://semver.org/):
 The following files have been added to support publishing:
 
 ### `.github/workflows/release.yml`
+
 GitHub Actions workflow that:
+
 - Triggers on version tags (`v*`)
 - Uses GoReleaser to build and package
 - Signs releases with GPG
 - Publishes to GitHub Releases
 
 ### `.github/workflows/test.yml`
+
 GitHub Actions workflow that:
+
 - Runs on pull requests and pushes
 - Builds the provider
 - Runs linting
 - Executes tests
 
 ### `.goreleaser.yml`
+
 GoReleaser configuration that:
+
 - Builds for multiple platforms (Windows, Linux, macOS, FreeBSD)
 - Creates proper archive naming
 - Generates checksums
 - Signs releases
 
 ### `terraform-registry-manifest.json`
+
 Terraform Registry manifest that:
+
 - Specifies protocol version compatibility
 - Required for registry publishing
 
@@ -126,17 +138,17 @@ Once published, users can use your provider like this:
 ```hcl
 terraform {
   required_providers {
-    umbrella = {
-      source  = "mantisec/umbrella"
+    myapi = {
+      source  = "your-namespace/your-provider-name"
       version = "~> 1.0"
     }
   }
 }
 
-provider "umbrella" {
-  api_key    = var.umbrella_api_key
-  api_secret = var.umbrella_api_secret
-  org_id     = var.umbrella_org_id
+provider "myapi" {
+  base_url = "https://api.example.com"
+  # Add your authentication configuration here
+  # This will depend on your API's authentication method
 }
 ```
 
@@ -145,10 +157,12 @@ provider "umbrella" {
 ### Common Issues
 
 1. **GPG Signing Fails**
+
    - Verify GPG_PRIVATE_KEY secret is correctly formatted
    - Ensure PASSPHRASE secret matches your key
 
 2. **Build Fails**
+
    - Check Go version compatibility in workflows
    - Verify all dependencies are properly declared
 

@@ -1,0 +1,98 @@
+# Example Resource Configuration for Tunnel Resource
+# This demonstrates how a tunnel resource can be defined through configuration
+# instead of being hardcoded in the provider
+
+resource:
+  name: "tunnel"
+  type_name: "restapi_tunnel"
+  description: "Manages API tunnels for secure connectivity"
+
+  api:
+    endpoints:
+      create:
+        method: "POST"
+        path: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites"
+      read:
+        method: "GET"
+        path: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}"
+      update:
+        method: "PUT"
+        path: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}"
+      delete:
+        method: "DELETE"
+        path: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}"
+
+  schema:
+    attributes:
+      id:
+        type: "string"
+        computed: true
+        description: "Unique identifier of the tunnel"
+      name:
+        type: "string"
+        required: true
+        description: "Name of the tunnel"
+      site_origin_id:
+        type: "int64"
+        required: true
+        description: "Site origin ID to associate with the tunnel"
+      device_ip:
+        type: "string"
+        required: true
+        description: "IP address of the device that will establish the tunnel"
+        validators:
+          - type: "ip_address"
+      pre_shared_key:
+        type: "string"
+        required: true
+        sensitive: true
+        description: "Pre-shared key for tunnel authentication"
+      local_networks:
+        type: "list"
+        element_type: "string"
+        required: true
+        description: "List of local network CIDR blocks that will use this tunnel"
+        validators:
+          - type: "cidr_blocks"
+      tunnel_type:
+        type: "string"
+        optional: true
+        computed: true
+        description: "Type of tunnel (default: IPSEC)"
+        default: "IPSEC"
+      status:
+        type: "string"
+        computed: true
+        description: "Current status of the tunnel"
+      tunnel_endpoint:
+        type: "string"
+        computed: true
+        description: "Tunnel endpoint IP address for configuring your network device"
+      created_at:
+        type: "string"
+        computed: true
+        description: "Creation timestamp in ISO 8601 format"
+      updated_at:
+        type: "string"
+        computed: true
+        description: "Last update timestamp in ISO 8601 format"
+
+  field_mappings:
+    # Maps Terraform field names to API field names
+    site_origin_id: "siteOriginId"
+    device_ip: "deviceIp"
+    pre_shared_key: "preSharedKey"
+    local_networks: "localNetworks"
+    tunnel_type: "tunnelType"
+    tunnel_endpoint: "tunnelEndpoint"
+    created_at: "createdAt"
+    updated_at: "updatedAt"
+
+  defaults:
+    tunnel_type: "IPSEC"
+
+  # Optional: Custom validation or transformation logic
+  # These would reference Go functions for advanced customization
+  custom_logic:
+    pre_create_validator: "ValidateTunnelConfiguration"
+    post_create_hook: "LogTunnelCreation"

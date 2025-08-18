@@ -1,375 +1,429 @@
-# Terraform Provider for Cisco Umbrella
+# Generic REST API Client-Based Terraform Provider Scaffolding
 
-A VERY opinionated bootleg Terraform provider for managing Cisco Umbrella Secure Web Gateway resources through the REST API.
-features will be added as I need them... Deal with it :P 
+A flexible, configuration-driven Terraform provider scaffolding that can work with any REST API. Instead of writing custom code for each resource, define resources through YAML configuration files and leverage the generic client framework.
 
-> **Status**  : ⚠️ **Early preview / PoC** – Expect breaking changes until v1.0
+> **Purpose**: Transform REST API interactions into Terraform-managed infrastructure in minutes, not hours.
 >
-> **Author** : Grant Lawton  |  Mantisec  |  [grant.lawton@mantisec.com.au](mailto\:grant.lawton@mantisec.com.au)
+> **Author**: Grant Lawton | Mantisec | [grant.lawton@mantisec.com.au](mailto:grant.lawton@mantisec.com.au)
 
+## 🚀 Quick Start
 
-## Features
+Create a new REST API provider in under 10 minutes:
 
-- **Destination Lists**: Create and manage URL, domain, and CIDR destination lists
-- **IPSec Tunnels**: Create and manage IPSec tunnels for Secure Internet Gateway (SIG)
-- **SAML Authentication**: Configure SAML SSO integration with identity providers
-- **Rulesets**: Manage SWG policy rulesets with SAML and SSL decryption settings
-- **Rules**: Create and manage individual policy rules within rulesets
-- **OAuth2 Authentication**: Automatic token management with refresh capabilities
+1. **Configure your API**:
 
-## Supported Resources
-
-### `umbrella_destination_list`
-
-Manages Umbrella destination lists for policy enforcement.
-
-**Arguments:**
-- `name` (Required) - Name of the destination list
-- `type` (Required) - Type of destinations: `URL`, `DOMAIN`, or `CIDR`
-- `destinations` (Optional) - Set of destination entries
-
-**Attributes:**
-- `id` - Unique identifier of the destination list
-
-### `umbrella_tunnel`
-
-Manages IPSec tunnels for Umbrella Secure Internet Gateway.
-
-**Arguments:**
-- `name` (Required) - Name of the tunnel
-- `device_ip` (Required) - Device IP address for the tunnel endpoint
-- `pre_shared_key` (Required, Sensitive) - Pre-shared key for IPSec authentication
-
-**Attributes:**
-- `id` - Unique identifier of the tunnel
-- `status` - Current status of the tunnel
-- `created_at` - Creation timestamp
-- `updated_at` - Last update timestamp
-
-### `umbrella_saml`
-
-Manages SAML authentication configuration for SSO integration.
-
-**Arguments:**
-- `metadata_url` (Required) - SAML metadata URL from your identity provider
-- `auth_type` (Required) - Authentication type (e.g., "AzureAD", "ADFS")
-
-**Attributes:**
-- `id` - SAML configuration identifier
-- `enabled` - Whether SAML authentication is enabled
-
-### `umbrella_ruleset`
-
-Manages SWG policy rulesets with SAML and SSL decryption capabilities.
-
-**Arguments:**
-- `name` (Required) - Name of the ruleset
-- `description` (Optional) - Description of the ruleset
-- `saml_enabled` (Optional) - Enable SAML authentication for this ruleset
-- `ssl_decryption_enabled` (Optional) - Enable SSL decryption for this ruleset
-
-**Attributes:**
-- `id` - Unique identifier of the ruleset
-- `created_at` - Creation timestamp
-- `updated_at` - Last update timestamp
-
-### `umbrella_rule`
-
-Manages individual policy rules within a ruleset.
-
-**Arguments:**
-- `ruleset_id` (Required) - ID of the ruleset this rule belongs to
-- `name` (Required) - Name of the rule
-- `action` (Required) - Rule action: `ALLOW`, `BLOCK`, `DO_NOT_DECRYPT`, etc.
-- `rank` (Required) - Rule priority (lower numbers = higher priority)
-- `destination_lists` (Optional) - Set of destination list names to apply this rule to
-- `applications` (Optional) - Set of applications to apply this rule to
-- `enabled` (Optional) - Whether the rule is enabled
-
-**Attributes:**
-- `id` - Unique identifier of the rule
-- `created_at` - Creation timestamp
-- `updated_at` - Last update timestamp
-
-## Provider Configuration
-
-```hcl
-provider "umbrella" {
-  api_key    = var.umbrella_api_key     # Umbrella API key (client ID)
-  api_secret = var.umbrella_api_secret  # Umbrella API secret (client secret)
-  org_id     = var.umbrella_org_id      # Umbrella organization ID
-}
-```
-
-## Usage Examples
-
-### Basic Destination List
-
-```hcl
-resource "umbrella_destination_list" "blocked_domains" {
-  name = "Blocked Domains"
-  type = "DOMAIN"
-  destinations = [
-    "malicious-site.com",
-    "phishing-domain.net"
-  ]
-}
-```
-
-### IPSec Tunnel Configuration
-
-```hcl
-resource "umbrella_tunnel" "primary_tunnel" {
-  name            = "Primary-SIG-Tunnel"
-  device_ip       = "203.0.113.10"
-  pre_shared_key  = var.tunnel_psk
-}
-```
-
-### SAML Authentication Setup
-
-```hcl
-resource "umbrella_saml" "azure_ad" {
-  metadata_url = "https://login.microsoftonline.com/your-tenant-id/federationmetadata/2007-06/federationmetadata.xml"
-  auth_type    = "AzureAD"
-}
-```
-
-### Ruleset with SAML and SSL Decryption
-
-```hcl
-resource "umbrella_ruleset" "default_web_policy" {
-  name                     = "Default Web Policy"
-  description              = "Main SWG policy with SAML enabled"
-  saml_enabled             = true
-  ssl_decryption_enabled   = true
-}
-```
-
-### Policy Rules
-
-```hcl
-# Create destination list for bypass domains
-resource "umbrella_destination_list" "azure_bypass" {
-  name = "AzureAD-Bypass"
-  type = "URL"
-  destinations = [
-    "login.microsoftonline.com",
-    "msauth.net"
-  ]
-}
-
-# Create bypass rule for Azure AD authentication
-resource "umbrella_rule" "bypass_azure_ad" {
-  ruleset_id        = umbrella_ruleset.default_web_policy.id
-  name              = "Bypass AzureAD"
-  action            = "DO_NOT_DECRYPT"
-  rank              = 1
-  destination_lists = [umbrella_destination_list.azure_bypass.name]
-  enabled           = true
-}
-```
-
-### Complete Examples
-
-- See [`examples/`](./examples/) directory for various usage examples
-- See [`examples/basic/main.tf`](./examples/basic/main.tf) for basic destination lists and tunnels
-
-## Installation
-
-### From Terraform Registry (Recommended)
-
-Once published, you can use the provider directly from the Terraform Registry:
-
-```hcl
-terraform {
-  required_providers {
-    umbrella = {
-      source  = "mantisec/umbrella"
-      version = "~> 0.2.0"
-    }
-  }
-}
-```
-
-### Local Development
-
-1. Build the provider:
-   ```bash
-   make build
+   ```yaml
+   # configs/provider.yaml
+   provider:
+     name: "myapi"
+     description: "My Custom API Provider"
+     api:
+       base_url: "https://api.example.com"
+     authentication:
+       type: "oauth2_client_credentials"
    ```
 
-2. Install locally for testing:
-   ```bash
-   make install-local
+2. **Define resources**:
+
+   ```yaml
+   # configs/resources/user.yaml
+   resource:
+     name: "user"
+     type_name: "myapi_user"
+     description: "Manages API users"
+     api:
+       endpoints:
+         create:
+           method: "POST"
+           path: "/v1/users"
    ```
 
-3. Create a local provider configuration in your Terraform directory:
+3. **Use in Terraform**:
    ```hcl
-   terraform {
-     required_providers {
-       umbrella = {
-         source = "local/mantisec/umbrella"
-         version = "0.2.0"
-       }
-     }
+   resource "myapi_user" "admin" {
+     name  = "admin"
+     email = "admin@example.com"
+     role  = "administrator"
    }
    ```
 
-### Authentication
+## 🌟 Features
 
-The provider requires Umbrella API credentials with appropriate permissions:
+### ✅ Configuration-Driven Resources
 
-1. **API Key & Secret**: OAuth2 client credentials for API authentication
-2. **Organization ID**: Your Umbrella organization identifier
+- **YAML Configuration**: Define resources without writing Go code
+- **Dynamic Schema Generation**: Terraform schemas generated from configuration
+- **Field Mapping**: Automatic conversion between Terraform and API field formats
+- **Default Values**: Configurable defaults for optional fields
 
-**Security Best Practices:**
-- Store credentials as environment variables or in Terraform Cloud workspace secrets
-- Never commit plain credentials to source control
-- Use variable files (`.tfvars`) that are excluded from version control
+### 🔐 Multi-Method Authentication
 
-```bash
-export TF_VAR_umbrella_api_key="your-api-key"
-export TF_VAR_umbrella_api_secret="your-api-secret"
-export TF_VAR_umbrella_org_id="your-org-id"
+- **OAuth2 Client Credentials**: Built-in token management and refresh
+- **API Key**: Header-based and query parameter authentication
+- **Bearer Token**: Simple token-based authentication
+- **Basic Auth**: Username/password authentication
+- **Custom Auth**: Extensible interface for custom authentication methods
+
+### ⚡ Generic CRUD Operations
+
+- **Automatic CRUD**: Create, Read, Update, Delete operations from configuration
+- **Path Parameters**: Dynamic URL building with parameter substitution
+- **Error Handling**: Consistent error handling across all resources
+- **Validation**: Built-in and custom validation support
+
+### 🛠️ Developer Experience
+
+- **Type Safety**: Strong typing throughout the framework
+- **Hot Reload**: Configuration changes without code recompilation
+- **Testing Support**: Built-in test utilities and patterns
+- **Documentation Generation**: Auto-generated documentation from configuration
+
+## 📁 Project Structure
+
+```
+terraform-provider-scaffolding/
+├── configs/                    # Configuration files
+│   ├── provider.yaml          # Provider configuration
+│   └── resources/             # Resource configurations
+│       ├── tunnel.yaml        # Example tunnel resource
+│       └── user.yaml          # Example user resource
+├── docs/                      # Documentation
+│   ├── developer-quickstart.md
+│   ├── authentication-methods.md
+│   ├── resource-configuration.md
+│   └── api-client-configuration.md
+├── internal/provider/         # Core scaffolding implementation
+│   ├── config.go             # Configuration management
+│   ├── client.go             # Generic API client
+│   ├── resource_config.go    # Resource configuration types
+│   ├── resource_generic.go   # Generic resource implementation
+│   └── resource_factory.go   # Resource factory and registry
+└── examples/                  # Example implementations
 ```
 
-## API Endpoints
+## 🎯 Core Components
 
-The provider interacts with the following Umbrella API endpoints:
+### 1. Resource Configuration System
 
-- **Authentication**: `POST /auth/v2/token`
-- **Destination Lists**: `/policies/v2/organizations/{orgId}/destinationlists`
-- **IPSec Tunnels**: `/v2/organizations/{orgId}/secureinternetgateway/ipsec/sites`
-- **SAML Configuration**: `/v2/organizations/{orgId}/saml`
-- **Rulesets**: `/policies/v2/organizations/{orgId}/rulesets`
-- **Rules**: `/policies/v2/organizations/{orgId}/rulesets/{rulesetId}/rules`
+Define resources through YAML configuration instead of hardcoded Go structs:
 
-## Development
+```yaml
+resource:
+  name: "api_user"
+  type_name: "myapi_user"
+  description: "Manages API users"
+
+  api:
+    endpoints:
+      create:
+        method: "POST"
+        path: "/v1/organizations/{org_id}/users"
+      read:
+        method: "GET"
+        path: "/v1/organizations/{org_id}/users/{id}"
+
+  schema:
+    attributes:
+      id:
+        type: "string"
+        computed: true
+        description: "User ID"
+      email:
+        type: "string"
+        required: true
+        description: "User email address"
+
+  field_mappings:
+    display_name: "displayName"
+    is_active: "isActive"
+```
+
+### 2. Generic API Client
+
+Configurable HTTP client with built-in authentication and middleware:
+
+```go
+// Automatic OAuth2 token management
+client := NewBackwardCompatClient(config)
+resp, err := client.Post(ctx, "/users", payload)
+```
+
+### 3. Resource Factory
+
+Dynamic resource creation and registration:
+
+```go
+factory := NewResourceFactory("myapi", client)
+registry := NewResourceRegistry(factory)
+
+// Register resources from configuration
+registry.RegisterBuiltInResources()
+```
+
+## 🔌 Authentication Methods
+
+### OAuth2 Client Credentials
+
+```yaml
+authentication:
+  type: "oauth2_client_credentials"
+  config:
+    token_url: "/oauth/token"
+    scopes: ["read", "write"]
+```
+
+### API Key
+
+```yaml
+authentication:
+  type: "api_key"
+  config:
+    header_name: "X-API-Key"
+    # or query_param: "api_key"
+```
+
+### Bearer Token
+
+```yaml
+authentication:
+  type: "bearer_token"
+  config:
+    token_source: "environment" # or "config"
+```
+
+### Basic Authentication
+
+```yaml
+authentication:
+  type: "basic_auth"
+  config:
+    username_field: "api_username"
+    password_field: "api_password"
+```
+
+## 📚 Documentation
+
+- **[Developer Quick Start](docs/developer-quickstart.md)** - Get up and running in minutes
+- **[Authentication Methods](docs/authentication-methods.md)** - Comprehensive auth configuration guide
+- **[Resource Configuration](docs/resource-configuration.md)** - Complete resource configuration reference
+- **[API Client Configuration](docs/api-client-configuration.md)** - HTTP client configuration options
+- **[Generic Scaffolding Guide](docs/generic-scaffolding-guide.md)** - Deep dive into the scaffolding system
+
+## 🏗️ Usage Patterns
+
+### Creating a New Provider
+
+1. **Copy the scaffolding**:
+
+   ```bash
+   git clone https://github.com/your-org/terraform-provider-scaffolding.git terraform-provider-myapi
+   cd terraform-provider-myapi
+   ```
+
+2. **Configure your provider**:
+
+   ```yaml
+   # configs/provider.yaml
+   provider:
+     name: "myapi"
+     base_url: "https://api.example.com"
+   ```
+
+3. **Add resources**:
+
+   ```yaml
+   # configs/resources/widget.yaml
+   resource:
+     name: "widget"
+     type_name: "myapi_widget"
+     # ... configuration
+   ```
+
+4. **Build and test**:
+   ```bash
+   make build
+   make install-local
+   terraform init && terraform plan
+   ```
+
+### Adding Resources to Existing Provider
+
+```go
+// Dynamic resource registration in provider.go
+func (p *myProvider) Resources(_ context.Context) []func() resource.Resource {
+    factory := NewResourceFactory("myapi", p.client)
+    registry := NewResourceRegistry(factory)
+
+    // Register built-in resources
+    registry.RegisterBuiltInResources()
+
+    // Load resources from config files
+    configs, _ := LoadResourceConfigsFromDirectory("./configs/resources")
+    for _, config := range configs {
+        registry.RegisterResource(config)
+    }
+
+    return registry.GetResourceConstructors()
+}
+```
+
+## 🛡️ Security Best Practices
+
+- **Credential Management**: Use environment variables or Terraform Cloud secrets
+- **API Security**: Support for API keys, OAuth2, and custom authentication
+- **Sensitive Data**: Automatic handling of sensitive fields in Terraform state
+- **Validation**: Input validation and sanitization at multiple levels
+
+```hcl
+# Example secure configuration
+provider "myapi" {
+  api_key    = var.api_key     # From environment or .tfvars
+  api_secret = var.api_secret  # Never commit to source control
+  org_id     = var.org_id
+}
+```
+
+## 🧪 Testing
+
+```bash
+# Unit tests
+go test ./...
+
+# Integration tests with real API
+make testacc
+
+# Configuration validation
+make validate-config
+```
+
+## 🚀 Development
 
 ### Requirements
 
 - Go 1.21+
 - Terraform 1.0+
-- Valid Umbrella API credentials
+- Valid API credentials for testing
 
 ### Building
 
 ```bash
 go mod tidy
-go build -o terraform-provider-umbrella.exe
+make build
 ```
 
-### Testing
+### Local Installation
 
 ```bash
-go test ./...
+make install-local
 ```
 
+## 🌈 Examples
 
-## Migration from curl Commands
+### Simple CRUD Resource
 
-If you're currently using curl commands in `null_resource` blocks (like in `sso.tf`), you can migrate to proper Terraform resources:
+```yaml
+resource:
+  name: "document"
+  type_name: "myapi_document"
+  description: "Manages API documents"
 
-**Before (curl approach):**
-```hcl
-resource "null_resource" "umbrella_push" {
-  provisioner "local-exec" {
-    command = <<-BASH
-      curl -X PUT \
-        -H "Authorization: Bearer ${token}" \
-        -H "Content-Type: application/json" \
-        "https://api.umbrella.com/v2/organizations/${org_id}/saml" \
-        -d '{"metadataUrl":"${metadata_url}","authType":"AzureAD"}'
-    BASH
-  }
-}
+  api:
+    endpoints:
+      create:
+        method: "POST"
+        path: "/v1/documents"
+      read:
+        method: "GET"
+        path: "/v1/documents/{id}"
+      update:
+        method: "PUT"
+        path: "/v1/documents/{id}"
+      delete:
+        method: "DELETE"
+        path: "/v1/documents/{id}"
+
+  schema:
+    attributes:
+      id:
+        type: "string"
+        computed: true
+      title:
+        type: "string"
+        required: true
+      content:
+        type: "string"
+        optional: true
+      tags:
+        type: "list"
+        element_type: "string"
+        optional: true
 ```
 
-**After (Terraform resource):**
-```hcl
-resource "umbrella_saml" "azure_ad" {
-  metadata_url = var.azure_metadata_url
-  auth_type    = "AzureAD"
-}
+### Complex Resource with Field Mappings
+
+```yaml
+resource:
+  name: "complex_resource"
+  type_name: "myapi_complex_resource"
+
+  schema:
+    attributes:
+      display_name:
+        type: "string"
+        required: true
+      is_active:
+        type: "bool"
+        optional: true
+        default: true
+      created_timestamp:
+        type: "string"
+        computed: true
+
+  field_mappings:
+    display_name: "displayName"
+    is_active: "isActive"
+    created_timestamp: "createdAt"
+
+  defaults:
+    is_active: true
 ```
 
-This approach provides:
-- ✅ Proper state management
-- ✅ Resource drift detection
-- ✅ Dependency management
-- ✅ Plan/apply workflow
-- ✅ Import existing resources
+## 🔄 Migration from Hardcoded Providers
 
-## Publishing & Releases
+Transform existing hardcoded providers into configurable ones:
 
-This provider is configured for automated publishing to the Terraform Registry using GitHub Actions. See [`PUBLISHING.md`](./PUBLISHING.md) for detailed setup instructions.
+**Before (hardcoded)**:
 
-### Release Process
+```go
+resp.TypeName = "umbrella_tunnel"
+path := "/v2/organizations/123/tunnels"
+```
 
-1. **Create a release** using the provided scripts:
-   ```bash
-   # On Linux/macOS
-   ./scripts/create-release.sh
-   
-   # On Windows (PowerShell)
-   .\scripts\create-release.ps1
-   
-   # Or specify version directly
-   .\scripts\create-release.ps1 -Version "v0.0.2"
-   ```
+**After (configurable)**:
 
-2. **Manual release** (alternative):
-   ```bash
-   git tag v0.0.2
-   git push origin v0.0.2
-   ```
+```go
+resp.TypeName = r.config.TypeName
+path := r.buildEndpointURL(r.config.Endpoints.Create, params)
+```
 
-3. **Manual trigger** from GitHub Actions:
-   - Go to Actions → Release workflow
-   - Click "Run workflow"
-   - Enter version (e.g., v0.0.2)
-   - Optionally create as draft
+## 🤝 Contributing
 
-4. **GitHub Actions will automatically**:
-   - Build binaries for multiple platforms (Linux, macOS, Windows, FreeBSD)
-   - Sign releases with GPG (if configured)
-   - Create SHA256 checksums
-   - Publish to GitHub Releases
-   - Include Terraform Registry manifest
+1. Fork the repository
+2. Create a feature branch
+3. Add tests for new functionality
+4. Update documentation
+5. Submit a pull request
 
-### Release Requirements
+## 📄 License
 
-- **GPG Signing** (optional but recommended):
-  - Set `GPG_PRIVATE_KEY` secret in repository settings
-  - Set `PASSPHRASE` secret for GPG key
-- **Permissions**: Repository must have Actions enabled with write permissions
-- **Tag Format**: Must follow semantic versioning (e.g., v1.0.0, v0.2.1)
+This project is licensed under the MIT License - see the LICENSE file for details.
 
-### Troubleshooting Releases
+## 🆘 Support
 
-If releases aren't being created:
-1. Check that you're pushing **tags**, not just commits
-2. Verify GitHub Actions are enabled in repository settings
-3. Check Actions tab for workflow run status and errors
-4. Ensure GPG secrets are configured (or disable signing temporarily)
-5. See [`RELEASE_WORKFLOW_GUIDE.md`](./RELEASE_WORKFLOW_GUIDE.md) for detailed troubleshooting
+- **Documentation**: [docs/](docs/)
+- **Issues**: GitHub Issues
+- **Email**: [grant.lawton@mantisec.com.au](mailto:grant.lawton@mantisec.com.au)
 
-## Changelog
+---
 
-### v0.2.0
-- Added SAML authentication configuration support
-- Added SWG ruleset management
-- Added policy rule management within rulesets
-- Enhanced support for SAML-enabled environments
-- Comprehensive examples for replacing curl-based configurations
-- **Added automated publishing to Terraform Registry**
-- **Added GitHub Actions workflows for CI/CD**
-- **Added GoReleaser configuration for multi-platform builds**
-
-### v0.1.0
-- Initial release
-- Support for destination lists (URL, DOMAIN, CIDR)
-- Support for IPSec tunnels
-- OAuth2 authentication with token refresh
-- Comprehensive CRUD operations for supported resources
+**Transform any REST API into Terraform-managed infrastructure with minimal effort. Get started in minutes, scale to enterprise.**

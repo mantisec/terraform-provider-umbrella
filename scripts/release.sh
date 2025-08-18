@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Release script for terraform-provider-umbrella
+# Generic Terraform Provider Release Script
 # This script helps create and push a new release tag
 
 set -e
@@ -109,6 +109,12 @@ print_status "Check the Actions tab in your GitHub repository for progress."
 # Provide next steps
 echo
 print_status "Next steps:"
-echo "1. Monitor GitHub Actions: https://github.com/mantisec/terraform-provider-umbrella/actions"
-echo "2. Verify release: https://github.com/mantisec/terraform-provider-umbrella/releases"
-echo "3. Check Terraform Registry: https://registry.terraform.io/providers/mantisec/umbrella"
+
+# Extract repository info dynamically
+REPO_URL=$(git config --get remote.origin.url | sed 's/.*github.com[:/]\([^.]*\).*/\1/')
+REPO_ORG=$(echo "$REPO_URL" | cut -d'/' -f1)
+PROVIDER_NAME=$(basename $(git config --get remote.origin.url) .git | sed 's/terraform-provider-//')
+
+echo "1. Monitor GitHub Actions: https://github.com/${REPO_URL}/actions"
+echo "2. Verify release: https://github.com/${REPO_URL}/releases"
+echo "3. Check Terraform Registry: https://registry.terraform.io/providers/${REPO_ORG}/${PROVIDER_NAME}"

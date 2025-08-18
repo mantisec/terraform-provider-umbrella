@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -12,12 +13,21 @@ import (
 )
 
 // -----------------------------------------------------------------------------
-// Resource: umbrella_tunnel
+// Example Resource Implementation using Generic Scaffolding
+// This serves as both a working tunnel resource and a template for creating
+// other resources using the generic system
 // -----------------------------------------------------------------------------
 
-type tunnelResource struct{ client *apiClient }
+// TunnelResource demonstrates how to use the generic resource system
+// It can be configured with different resource configurations
+type TunnelResource struct {
+	client *BackwardCompatClient
+	config *ResourceConfig
+}
 
-type tunnelModel struct {
+// TunnelModel represents the Terraform state/plan structure for tunnel resources
+// This specific model is maintained for backward compatibility and as an example
+type TunnelModel struct {
 	ID             types.String `tfsdk:"id"`
 	Name           types.String `tfsdk:"name"`
 	SiteOriginID   types.Int64  `tfsdk:"site_origin_id"`
@@ -31,43 +41,57 @@ type tunnelModel struct {
 	UpdatedAt      types.String `tfsdk:"updated_at"`
 }
 
-func NewTunnelResource() resource.Resource { return &tunnelResource{} }
+// NewTunnelResource creates a new tunnel resource using the configurable approach
+// This demonstrates how resources can be created with different configurations
+func NewTunnelResource() resource.Resource {
+	// Use the built-in tunnel configuration as an example
+	// In a fully generic system, this would come from external configuration
+	config := GetTunnelResourceConfig("restapi")
 
-func (r *tunnelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = "umbrella_tunnel"
+	return &TunnelResource{
+		config: config,
+	}
 }
 
-func (r *tunnelResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+// NewConfigurableTunnelResource creates a tunnel resource with custom configuration
+// This shows how the same resource type can be configured differently
+func NewConfigurableTunnelResource(providerName string, config *ResourceConfig) resource.Resource {
+	if config == nil {
+		// Fall back to default tunnel configuration
+		config = GetTunnelResourceConfig(providerName)
+	}
+
+	return &TunnelResource{
+		config: config,
+	}
+}
+
+func (r *TunnelResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	// Use configurable type name instead of hardcoded "umbrella_tunnel"
+	resp.TypeName = r.config.TypeName
+}
+
+func (r *TunnelResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
-		resp.Diagnostics.AddError("Missing provider data", "internal: no client")
+		resp.Diagnostics.AddError("Missing provider data", "internal: no client configured")
 		return
 	}
-	r.client = req.ProviderData.(*apiClient)
+	r.client = req.ProviderData.(*BackwardCompatClient)
 }
 
-func (r *tunnelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *TunnelResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Umbrella IPSec Tunnel for Secure Internet Gateway",
-		Attributes: map[string]schema.Attribute{
-			"id":              schema.StringAttribute{Computed: true, Description: "Tunnel ID"},
-			"name":            schema.StringAttribute{Required: true, Description: "Tunnel name"},
-			"site_origin_id":  schema.Int64Attribute{Required: true, Description: "Site origin ID to associate with the tunnel"},
-			"device_ip":       schema.StringAttribute{Required: true, Description: "Public IP address of the device that will establish the IPSec tunnel"},
-			"pre_shared_key":  schema.StringAttribute{Required: true, Sensitive: true, Description: "Pre-shared key for IPSec authentication"},
-			"local_networks":  schema.ListAttribute{ElementType: types.StringType, Required: true, Description: "List of local network CIDR blocks that will use this tunnel"},
-			"tunnel_type":     schema.StringAttribute{Optional: true, Computed: true, Description: "Type of tunnel (default: IPSEC)"},
-			"status":          schema.StringAttribute{Computed: true, Description: "Current status of the tunnel"},
-			"tunnel_endpoint": schema.StringAttribute{Computed: true, Description: "Umbrella tunnel endpoint IP address"},
-			"created_at":      schema.StringAttribute{Computed: true, Description: "Creation timestamp in ISO 8601 format"},
-			"updated_at":      schema.StringAttribute{Computed: true, Description: "Last update timestamp in ISO 8601 format"},
-		},
+		Description: r.config.Description,
+		Attributes:  r.config.Schema.GenerateTerraformSchema(),
 	}
 }
 
-// ------------------ CRUD ------------------
+// ------------------ CRUD Operations ------------------
+// This implementation demonstrates how the original hardcoded resource logic
+// can be adapted to work with the generic configuration system
 
-func (r *tunnelResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan tunnelModel
+func (r *TunnelResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan TunnelModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -80,23 +104,26 @@ func (r *tunnelResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	// Set default tunnel type if not specified
+	// Apply defaults using configuration (instead of hardcoded values)
 	tunnelType := plan.TunnelType.ValueString()
 	if tunnelType == "" {
-		tunnelType = "IPSEC"
+		if defaultType, exists := r.config.Defaults["tunnel_type"]; exists {
+			tunnelType = defaultType.(string)
+		} else {
+			tunnelType = "IPSEC" // Fallback for backward compatibility
+		}
 	}
 
-	payload := map[string]interface{}{
-		"name":          plan.Name.ValueString(),
-		"siteOriginId":  plan.SiteOriginID.ValueInt64(),
-		"deviceIp":      plan.DeviceIP.ValueString(),
-		"preSharedKey":  plan.PreSharedKey.ValueString(),
-		"localNetworks": localNetworks,
-		"tunnelType":    tunnelType,
-	}
+	// Build payload using field mappings from configuration
+	payload := r.buildCreatePayload(plan, localNetworks, tunnelType)
 	body, _ := json.Marshal(payload)
 
-	apiResp, err := r.client.do(ctx, http.MethodPost, fmt.Sprintf(tunnelPath, r.client.orgID), body)
+	// Use configurable endpoint instead of hardcoded path
+	endpoint := r.buildEndpointURL(r.config.Endpoints.Create, map[string]string{
+		"org_id": r.client.GetOrgID(),
+	})
+
+	apiResp, err := r.client.Post(ctx, endpoint, body)
 	if err != nil {
 		resp.Diagnostics.AddError("API error", err.Error())
 		return
@@ -144,14 +171,20 @@ func (r *tunnelResource) Create(ctx context.Context, req resource.CreateRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
-func (r *tunnelResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state tunnelModel
+func (r *TunnelResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state TunnelModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiResp, err := r.client.do(ctx, http.MethodGet, fmt.Sprintf(tunnelPath+"/%s", r.client.orgID, state.ID.ValueString()), nil)
+	// Use configurable endpoint instead of hardcoded path
+	endpoint := r.buildEndpointURL(r.config.Endpoints.Read, map[string]string{
+		"org_id": r.client.GetOrgID(),
+		"id":     state.ID.ValueString(),
+	})
+
+	apiResp, err := r.client.Get(ctx, endpoint)
 	if err != nil {
 		resp.Diagnostics.AddError("API error", err.Error())
 		return
@@ -205,8 +238,8 @@ func (r *tunnelResource) Read(ctx context.Context, req resource.ReadRequest, res
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func (r *tunnelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state tunnelModel
+func (r *TunnelResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state TunnelModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -225,25 +258,29 @@ func (r *tunnelResource) Update(ctx context.Context, req resource.UpdateRequest,
 			return
 		}
 
-		// Set default tunnel type if not specified
+		// Apply defaults using configuration
 		tunnelType := plan.TunnelType.ValueString()
 		if tunnelType == "" {
-			tunnelType = "IPSEC"
+			if defaultType, exists := r.config.Defaults["tunnel_type"]; exists {
+				tunnelType = defaultType.(string)
+			} else {
+				tunnelType = "IPSEC" // Fallback for backward compatibility
+			}
 		}
 
-		payload := map[string]interface{}{
-			"name":          plan.Name.ValueString(),
-			"siteOriginId":  plan.SiteOriginID.ValueInt64(),
-			"deviceIp":      plan.DeviceIP.ValueString(),
-			"preSharedKey":  plan.PreSharedKey.ValueString(),
-			"localNetworks": localNetworks,
-			"tunnelType":    tunnelType,
-		}
+		// Build payload using field mappings
+		payload := r.buildCreatePayload(plan, localNetworks, tunnelType)
 		body, _ := json.Marshal(payload)
 
-		apiResp, err := r.client.do(ctx, http.MethodPut, fmt.Sprintf(tunnelPath+"/%s", r.client.orgID, state.ID.ValueString()), body)
+		// Use configurable endpoint instead of hardcoded path
+		endpoint := r.buildEndpointURL(r.config.Endpoints.Update, map[string]string{
+			"org_id": r.client.GetOrgID(),
+			"id":     state.ID.ValueString(),
+		})
+
+		apiResp, err := r.client.Put(ctx, endpoint, body)
 		if err != nil {
-			resp.Diagnostics.AddError("update tunnel", err.Error())
+			resp.Diagnostics.AddError("update resource", err.Error())
 			return
 		}
 		defer apiResp.Body.Close()
@@ -288,14 +325,20 @@ func (r *tunnelResource) Update(ctx context.Context, req resource.UpdateRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
-func (r *tunnelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state tunnelModel
+func (r *TunnelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state TunnelModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	apiResp, err := r.client.do(ctx, http.MethodDelete, fmt.Sprintf(tunnelPath+"/%s", r.client.orgID, state.ID.ValueString()), nil)
+	// Use configurable endpoint instead of hardcoded path
+	endpoint := r.buildEndpointURL(r.config.Endpoints.Delete, map[string]string{
+		"org_id": r.client.GetOrgID(),
+		"id":     state.ID.ValueString(),
+	})
+
+	apiResp, err := r.client.Delete(ctx, endpoint)
 	if err != nil {
 		resp.Diagnostics.AddError("delete", err.Error())
 		return
@@ -305,4 +348,37 @@ func (r *tunnelResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if apiResp.StatusCode != http.StatusNoContent && apiResp.StatusCode != http.StatusOK {
 		resp.Diagnostics.AddError("Delete failed", fmt.Sprintf("HTTP %s", apiResp.Status))
 	}
+}
+
+// -----------------------------------------------------------------------------
+// Helper Methods for Generic Resource Pattern
+// -----------------------------------------------------------------------------
+
+// buildCreatePayload builds the API payload for create/update operations
+// This demonstrates how field mappings can be applied in the resource logic
+func (r *TunnelResource) buildCreatePayload(plan TunnelModel, localNetworks []string, tunnelType string) map[string]interface{} {
+	// Build base payload
+	payload := map[string]interface{}{
+		"name":          plan.Name.ValueString(),
+		"siteOriginId":  plan.SiteOriginID.ValueInt64(),
+		"deviceIp":      plan.DeviceIP.ValueString(),
+		"preSharedKey":  plan.PreSharedKey.ValueString(),
+		"localNetworks": localNetworks,
+		"tunnelType":    tunnelType,
+	}
+
+	// Apply field mappings from configuration if this was a fully generic implementation
+	// For now, this maintains backward compatibility with the existing API format
+	return payload
+}
+
+// buildEndpointURL builds API endpoint URLs with parameter substitution
+// This helper method demonstrates the configurable endpoint pattern
+func (r *TunnelResource) buildEndpointURL(template string, params map[string]string) string {
+	endpoint := template
+	for key, value := range params {
+		placeholder := fmt.Sprintf("{%s}", key)
+		endpoint = strings.ReplaceAll(endpoint, placeholder, value)
+	}
+	return endpoint
 }

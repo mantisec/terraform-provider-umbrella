@@ -1,7 +1,12 @@
-# Terraform Provider for Cisco Umbrella - Build Automation
+# Generic Terraform Provider - Build Automation
 
 # Variables
-BINARY_NAME=terraform-provider-umbrella
+# Auto-detect provider name from go.mod or use environment variable
+MODULE_NAME=$(shell go mod edit -json | grep '"Path"' | sed 's/.*"github.com\/[^\/]*\/\([^"]*\)".*/\1/')
+BINARY_NAME?=$(MODULE_NAME)
+PROVIDER_NAME?=$(shell echo $(BINARY_NAME) | sed 's/terraform-provider-//')
+PROVIDER_NAMESPACE?=local
+PROVIDER_ORG?=example
 VERSION?=0.2.0
 GOOS?=windows
 GOARCH?=amd64
@@ -62,8 +67,8 @@ docs:
 # Install the provider locally for development
 .PHONY: install-local
 install-local: build
-	mkdir -p ~/.terraform.d/plugins/local/mantisec/umbrella/$(VERSION)/windows_amd64/
-	cp $(BINARY_NAME).exe ~/.terraform.d/plugins/local/mantisec/umbrella/$(VERSION)/windows_amd64/
+	mkdir -p ~/.terraform.d/plugins/$(PROVIDER_NAMESPACE)/$(PROVIDER_ORG)/$(PROVIDER_NAME)/$(VERSION)/windows_amd64/
+	cp $(BINARY_NAME).exe ~/.terraform.d/plugins/$(PROVIDER_NAMESPACE)/$(PROVIDER_ORG)/$(PROVIDER_NAME)/$(VERSION)/windows_amd64/
 
 # Validate Terraform examples
 .PHONY: validate-examples
@@ -76,6 +81,9 @@ validate-examples:
 # Help target
 .PHONY: help
 help:
+	@echo "Generic Terraform Provider Build System"
+	@echo "Provider: $(BINARY_NAME)"
+	@echo ""
 	@echo "Available targets:"
 	@echo "  build           - Build the provider binary"
 	@echo "  build-cross     - Cross-compile for specific OS/Architecture"
@@ -90,8 +98,28 @@ help:
 	@echo "  validate-examples - Validate all Terraform examples"
 	@echo "  release-test    - Test release build with GoReleaser"
 	@echo "  help            - Show this help message"
+	@echo ""
+	@echo "Configuration:"
+	@echo "  BINARY_NAME=$(BINARY_NAME)"
+	@echo "  PROVIDER_NAME=$(PROVIDER_NAME)"
+	@echo "  PROVIDER_NAMESPACE=$(PROVIDER_NAMESPACE)"
+	@echo "  PROVIDER_ORG=$(PROVIDER_ORG)"
+	@echo "  VERSION=$(VERSION)"
 
 # Test release build with GoReleaser (requires GoReleaser to be installed)
 .PHONY: release-test
 release-test:
 	goreleaser release --snapshot --clean
+
+# Debug target to verify variables
+.PHONY: debug-vars
+debug-vars:
+	@echo "=== Generic Terraform Provider Build Configuration ==="
+	@echo "MODULE_NAME: $(MODULE_NAME)"
+	@echo "BINARY_NAME: $(BINARY_NAME)"
+	@echo "PROVIDER_NAME: $(PROVIDER_NAME)"
+	@echo "PROVIDER_NAMESPACE: $(PROVIDER_NAMESPACE)"
+	@echo "PROVIDER_ORG: $(PROVIDER_ORG)"
+	@echo "VERSION: $(VERSION)"
+	@echo "GOOS: $(GOOS)"
+	@echo "GOARCH: $(GOARCH)"

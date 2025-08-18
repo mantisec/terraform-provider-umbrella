@@ -14,8 +14,9 @@ terraform.tfplan.*
 *.dll
 *.so
 *.dylib
-terraform-provider-umbrella
-terraform-provider-umbrella.exe
+# Provider binaries (build artifacts)
+terraform-provider-*
+terraform-provider-*.exe
 
 # Test binary, built with `go test -c`
 *.test
@@ -85,3 +86,6 @@ dist/
 *_checksums.txt
 *_SHA256SUMS*
 *.sig
+
+# Agentic development files (temporary debugging scripts, agent markdown files)
+.agentic/
