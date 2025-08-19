@@ -201,10 +201,11 @@ type APIClient struct {
 	config *ClientConfig
 	auth   AuthProvider
 	client *http.Client
+	orgID  string
 }
 
-// NewAPIClient creates a new generic API client
-func NewAPIClient(config *ClientConfig, auth AuthProvider) *APIClient {
+// NewAPIClientWithConfig creates a new generic API client with explicit config and auth
+func NewAPIClientWithConfig(config *ClientConfig, auth AuthProvider) *APIClient {
 	if config.Timeout == 0 {
 		config.Timeout = 30 * time.Second
 	}
@@ -227,6 +228,43 @@ func NewAPIClient(config *ClientConfig, auth AuthProvider) *APIClient {
 		auth:   auth,
 		client: &http.Client{Timeout: config.Timeout},
 	}
+}
+
+// NewAPIClient creates a new API client with OAuth2 authentication (provider.go compatibility)
+func NewAPIClient(ctx context.Context, apiKey, apiSecret, orgID, baseURL string) (*APIClient, error) {
+	// Create OAuth2 authentication - assuming token URL follows standard REST API pattern
+	tokenURL := strings.TrimRight(baseURL, "/") + "/auth/v2/token"
+
+	auth := NewOAuth2ClientCredentials(apiKey, apiSecret, tokenURL, nil, nil)
+
+	// Create client config
+	config := &ClientConfig{
+		BaseURL: baseURL,
+		Timeout: 30 * time.Second,
+		DefaultHeaders: map[string]string{
+			"Accept": "application/json",
+		},
+		UserAgent: "terraform-provider-restapi/1.0.0",
+	}
+
+	client := &APIClient{
+		config: config,
+		auth:   auth,
+		client: &http.Client{Timeout: config.Timeout},
+		orgID:  orgID,
+	}
+
+	// Test authentication by attempting to refresh token
+	if err := auth.RefreshToken(ctx); err != nil {
+		return nil, fmt.Errorf("failed to authenticate: %w", err)
+	}
+
+	return client, nil
+}
+
+// GetOrgID returns the organization ID for the client
+func (c *APIClient) GetOrgID() string {
+	return c.orgID
 }
 
 // Do performs an HTTP request with authentication and default headers
@@ -304,72 +342,4 @@ func (c *APIClient) Patch(ctx context.Context, path string, body []byte) (*http.
 // Delete performs a DELETE request
 func (c *APIClient) Delete(ctx context.Context, path string) (*http.Response, error) {
 	return c.Do(ctx, http.MethodDelete, path, nil)
-}
-
-// -----------------------------------------------------------------------------
-// Backward Compatibility Helper
-// -----------------------------------------------------------------------------
-
-// newAPIClient creates a client using the old interface for backward compatibility
-// This maintains compatibility with existing code while using the new generic system
-func newAPIClient(ctx context.Context, key, secret, orgID, baseURL string) (*BackwardCompatClient, error) {
-	if baseURL == "" {
-		baseURL = "https://api.umbrella.com" // Default for backward compatibility
-	}
-
-	// Create OAuth2 auth provider with Umbrella-specific token URL
-	tokenURL := baseURL + "/auth/v2/token"
-	auth := NewOAuth2ClientCredentials(key, secret, tokenURL, nil, nil)
-
-	// Create client config
-	config := &ClientConfig{
-		BaseURL: baseURL,
-		Timeout: 15 * time.Second,
-		DefaultHeaders: map[string]string{
-			"Accept": "application/json",
-		},
-		UserAgent: "terraform-provider-umbrella/0.1.0", // Keep for backward compatibility
-	}
-
-	// Create the generic client
-	apiClient := NewAPIClient(config, auth)
-
-	// Wrap in backward compatibility client with orgID
-	client := &BackwardCompatClient{
-		APIClient: apiClient,
-		orgID:     orgID,
-	}
-
-	// Perform initial token refresh
-	if err := auth.RefreshToken(ctx); err != nil {
-		return nil, fmt.Errorf("initial authentication failed: %w", err)
-	}
-
-	return client, nil
-}
-
-// Adapter method to maintain compatibility with existing code
-func (c *APIClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
-	return c.Do(ctx, method, path, body)
-}
-
-// Temporary backward compatibility - store orgID in client
-type BackwardCompatClient struct {
-	*APIClient
-	orgID string
-}
-
-func (b *BackwardCompatClient) GetOrgID() string {
-	return b.orgID
-}
-
-// Helper function to extract orgID from client for backward compatibility
-func getOrgID(client *APIClient) string {
-	// This is a temporary workaround for backward compatibility
-	// In a fully generic implementation, this would be configurable
-	// For now, we'll return empty and expect the provider to handle this properly
-	if bcc, ok := interface{}(client).(*BackwardCompatClient); ok {
-		return bcc.GetOrgID()
-	}
-	return "" // This needs to be set properly in the provider configuration
 }

@@ -133,6 +133,10 @@ func LoadResourceConfigFromFile(filepath string) (*ResourceConfig, error) {
 		},
 		FieldMappings: yamlConfig.Resource.FieldMappings,
 		Defaults:      yamlConfig.Resource.Defaults,
+		CustomLogic: CustomLogicConfig{
+			PreCreateValidator: yamlConfig.Resource.CustomLogic.PreCreateValidator,
+			PostCreateHook:     yamlConfig.Resource.CustomLogic.PostCreateHook,
+		},
 	}
 
 	// Convert schema attributes

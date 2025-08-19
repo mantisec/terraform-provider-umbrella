@@ -28,6 +28,19 @@ type ResourceConfig struct {
 
 	// Default values for optional fields
 	Defaults map[string]interface{} `json:"defaults"`
+
+	// Custom logic configuration
+	CustomLogic CustomLogicConfig `json:"custom_logic"`
+}
+
+// CustomLogicConfig defines custom logic hooks and validators
+type CustomLogicConfig struct {
+	PreCreateValidator string `json:"pre_create_validator,omitempty"`
+	PostCreateHook     string `json:"post_create_hook,omitempty"`
+	PreUpdateValidator string `json:"pre_update_validator,omitempty"`
+	PostUpdateHook     string `json:"post_update_hook,omitempty"`
+	PreDeleteValidator string `json:"pre_delete_validator,omitempty"`
+	PostDeleteHook     string `json:"post_delete_hook,omitempty"`
 }
 
 // EndpointConfig defines API endpoints for CRUD operations
@@ -54,106 +67,6 @@ type AttributeConfig struct {
 	Sensitive   bool        `json:"sensitive,omitempty"`
 	Description string      `json:"description"`
 	Default     interface{} `json:"default,omitempty"`
-}
-
-// -----------------------------------------------------------------------------
-// Built-in Resource Configurations
-// -----------------------------------------------------------------------------
-
-// GetTunnelResourceConfig returns the configuration for tunnel resources
-// This serves as an example of how resources can be defined through configuration
-func GetTunnelResourceConfig(providerName string) *ResourceConfig {
-	return &ResourceConfig{
-		Name:        "tunnel",
-		TypeName:    providerName + "_tunnel",
-		Description: "Manages API tunnels for secure connectivity",
-
-		Endpoints: EndpointConfig{
-			Create: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites",
-			Read:   "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}",
-			Update: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}",
-			Delete: "/v2/organizations/{org_id}/secureinternetgateway/ipsec/sites/{id}",
-		},
-
-		Schema: SchemaConfig{
-			Attributes: map[string]AttributeConfig{
-				"id": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Unique identifier of the resource",
-				},
-				"name": {
-					Type:        "string",
-					Required:    true,
-					Description: "Name of the resource",
-				},
-				"site_origin_id": {
-					Type:        "int64",
-					Required:    true,
-					Description: "Site origin ID to associate with the resource",
-				},
-				"device_ip": {
-					Type:        "string",
-					Required:    true,
-					Description: "IP address of the device",
-				},
-				"pre_shared_key": {
-					Type:        "string",
-					Required:    true,
-					Sensitive:   true,
-					Description: "Pre-shared key for authentication",
-				},
-				"local_networks": {
-					Type:        "list",
-					ElementType: "string",
-					Required:    true,
-					Description: "List of local network CIDR blocks",
-				},
-				"tunnel_type": {
-					Type:        "string",
-					Optional:    true,
-					Computed:    true,
-					Description: "Type of tunnel (default: IPSEC)",
-					Default:     "IPSEC",
-				},
-				"status": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Current status of the resource",
-				},
-				"tunnel_endpoint": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Endpoint IP address for configuration",
-				},
-				"created_at": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Creation timestamp in ISO 8601 format",
-				},
-				"updated_at": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Last update timestamp in ISO 8601 format",
-				},
-			},
-		},
-
-		FieldMappings: map[string]string{
-			"site_origin_id":  "siteOriginId",
-			"device_ip":       "deviceIp",
-			"pre_shared_key":  "preSharedKey",
-			"local_networks":  "localNetworks",
-			"tunnel_type":     "tunnelType",
-			"tunnel_endpoint": "tunnelEndpoint",
-			"created_at":      "createdAt",
-			"updated_at":      "updatedAt",
-		},
-
-		Defaults: map[string]interface{}{
-			"tunnel_type": "IPSEC",
-		},
-	}
 }
 
 // -----------------------------------------------------------------------------

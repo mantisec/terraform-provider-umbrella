@@ -21,13 +21,12 @@ type ProviderConfig struct {
 }
 
 // DefaultConfig returns a basic default configuration
-// This maintains backward compatibility with the Umbrella provider
 func DefaultConfig() *ProviderConfig {
 	return &ProviderConfig{
 		Name:        "restapi",
 		Version:     "1.0.0",
 		Description: "Generic REST API Provider for Terraform",
-		BaseURL:     "https://api.umbrella.com", // Default for backward compatibility
+		BaseURL:     "https://api.umbrella.com", // Default Umbrella API URL
 		Timeout:     "30s",
 		AuthType:    "oauth2_client_credentials",
 		DefaultHeaders: map[string]string{

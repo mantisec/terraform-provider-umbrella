@@ -253,10 +253,18 @@ resource:
   description: "First test resource"
   api:
     endpoints:
-      create: "/v1/resource-one"
-      read: "/v1/resource-one/{id}"
-      update: "/v1/resource-one/{id}"
-      delete: "/v1/resource-one/{id}"
+      create:
+        method: "POST"
+        path: "/v1/resource-one"
+      read:
+        method: "GET"
+        path: "/v1/resource-one/{id}"
+      update:
+        method: "PUT"
+        path: "/v1/resource-one/{id}"
+      delete:
+        method: "DELETE"
+        path: "/v1/resource-one/{id}"
   schema:
     attributes:
       id:
@@ -277,10 +285,18 @@ resource:
   description: "Second test resource"
   api:
     endpoints:
-      create: "/v1/resource-two"
-      read: "/v1/resource-two/{id}"
-      update: "/v1/resource-two/{id}"
-      delete: "/v1/resource-two/{id}"
+      create:
+        method: "POST"
+        path: "/v1/resource-two"
+      read:
+        method: "GET"
+        path: "/v1/resource-two/{id}"
+      update:
+        method: "PUT"
+        path: "/v1/resource-two/{id}"
+      delete:
+        method: "DELETE"
+        path: "/v1/resource-two/{id}"
   schema:
     attributes:
       id:

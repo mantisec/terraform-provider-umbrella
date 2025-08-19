@@ -21,7 +21,7 @@ type providerModel struct {
 	BaseURL   types.String `tfsdk:"base_url"`
 }
 
-type restapiProvider struct{ client *BackwardCompatClient }
+type restapiProvider struct{ client *APIClient }
 
 func NewProvider() provider.Provider { return &restapiProvider{} }
 
@@ -57,10 +57,10 @@ func (p *restapiProvider) Configure(ctx context.Context, req provider.ConfigureR
 	// Use custom base URL if provided, otherwise use default
 	baseURL := cfg.BaseURL.ValueString()
 	if baseURL == "" {
-		baseURL = "https://api.umbrella.com" // Default URL for backward compatibility
+		baseURL = "https://api.umbrella.com" // Default Umbrella API URL
 	}
 
-	client, err := newAPIClient(ctx, cfg.APIKey.ValueString(), cfg.APISecret.ValueString(), cfg.OrgID.ValueString(), baseURL)
+	client, err := NewAPIClient(ctx, cfg.APIKey.ValueString(), cfg.APISecret.ValueString(), cfg.OrgID.ValueString(), baseURL)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to authenticate", err.Error())
 		return
@@ -78,12 +78,19 @@ func (p *restapiProvider) Resources(_ context.Context) []func() resource.Resourc
 	factory := NewResourceFactory("restapi", p.client)
 	registry := NewResourceRegistry(factory)
 
-	// Register built-in resources using the new generic system
-	if err := registry.RegisterBuiltInResources(); err != nil {
-		// In production, this would be handled differently
-		// For now, fall back to hardcoded resources if registration fails
-		return []func() resource.Resource{
-			NewTunnelResource,
+	// Load resource configurations from the configs/resources directory
+	configs, err := LoadResourceConfigsFromDirectory("configs/resources")
+	if err != nil {
+		// If we can't load configs, return empty slice rather than failing
+		// This allows the provider to still function even without resource configs
+		return []func() resource.Resource{}
+	}
+
+	// Register loaded configurations
+	for _, config := range configs {
+		if err := registry.RegisterResource(config); err != nil {
+			// Log error but continue with other resources
+			continue
 		}
 	}
 

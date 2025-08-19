@@ -7,9 +7,13 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // -----------------------------------------------------------------------------
@@ -20,7 +24,7 @@ import (
 // This serves as an example template for how resources can be created
 // using the generic scaffolding system
 type GenericResource struct {
-	client *BackwardCompatClient
+	client *APIClient
 	config *ResourceConfig
 }
 
@@ -50,7 +54,7 @@ func (r *GenericResource) Configure(_ context.Context, req resource.ConfigureReq
 		resp.Diagnostics.AddError("Missing provider data", "internal: no client configured")
 		return
 	}
-	r.client = req.ProviderData.(*BackwardCompatClient)
+	r.client = req.ProviderData.(*APIClient)
 }
 
 func (r *GenericResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -70,6 +74,22 @@ func (r *GenericResource) Create(ctx context.Context, req resource.CreateRequest
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// Call pre-create validator if configured
+	if r.config.CustomLogic.PreCreateValidator != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         planData,
+			Client:       r.client,
+		}
+
+		validationDiags := GetRegistry().CallPreCreateValidator(ctx, r.config.CustomLogic.PreCreateValidator, logicCtx)
+		resp.Diagnostics.Append(validationDiags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 
 	// Apply field mappings to convert Terraform fields to API fields
@@ -121,6 +141,21 @@ func (r *GenericResource) Create(ctx context.Context, req resource.CreateRequest
 	if err := r.setResourceState(ctx, &resp.State, finalState); err != nil {
 		resp.Diagnostics.AddError("State update error", err.Error())
 		return
+	}
+
+	// Call post-create hook if configured
+	if r.config.CustomLogic.PostCreateHook != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         finalState,
+			Client:       r.client,
+		}
+
+		if err := GetRegistry().CallPostCreateHook(ctx, r.config.CustomLogic.PostCreateHook, logicCtx); err != nil {
+			// Log the error but don't fail the creation since the resource was created successfully
+			resp.Diagnostics.AddWarning("Post-create hook warning", fmt.Sprintf("Post-create hook failed: %s", err.Error()))
+		}
 	}
 }
 
@@ -204,6 +239,22 @@ func (r *GenericResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	// Call pre-update validator if configured
+	if r.config.CustomLogic.PreUpdateValidator != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         planData,
+			Client:       r.client,
+		}
+
+		validationDiags := GetRegistry().CallPreUpdateValidator(ctx, r.config.CustomLogic.PreUpdateValidator, logicCtx)
+		resp.Diagnostics.Append(validationDiags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
 	// Apply field mappings and defaults
 	apiPayload := r.mapToAPI(planData)
 	r.applyDefaults(apiPayload)
@@ -255,6 +306,21 @@ func (r *GenericResource) Update(ctx context.Context, req resource.UpdateRequest
 		resp.Diagnostics.AddError("State update error", err.Error())
 		return
 	}
+
+	// Call post-update hook if configured
+	if r.config.CustomLogic.PostUpdateHook != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         finalState,
+			Client:       r.client,
+		}
+
+		if err := GetRegistry().CallPostUpdateHook(ctx, r.config.CustomLogic.PostUpdateHook, logicCtx); err != nil {
+			// Log the error but don't fail the update since the resource was updated successfully
+			resp.Diagnostics.AddWarning("Post-update hook warning", fmt.Sprintf("Post-update hook failed: %s", err.Error()))
+		}
+	}
 }
 
 func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -263,6 +329,22 @@ func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// Call pre-delete validator if configured
+	if r.config.CustomLogic.PreDeleteValidator != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         stateData,
+			Client:       r.client,
+		}
+
+		validationDiags := GetRegistry().CallPreDeleteValidator(ctx, r.config.CustomLogic.PreDeleteValidator, logicCtx)
+		resp.Diagnostics.Append(validationDiags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 
 	// Get resource ID
@@ -288,6 +370,21 @@ func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
+	// Call post-delete hook if configured
+	if r.config.CustomLogic.PostDeleteHook != "" {
+		logicCtx := &CustomLogicContext{
+			ResourceName: r.config.Name,
+			ResourceType: r.config.TypeName,
+			Data:         stateData,
+			Client:       r.client,
+		}
+
+		if err := GetRegistry().CallPostDeleteHook(ctx, r.config.CustomLogic.PostDeleteHook, logicCtx); err != nil {
+			// Log the error but don't fail the deletion since the resource was deleted successfully
+			resp.Diagnostics.AddWarning("Post-delete hook warning", fmt.Sprintf("Post-delete hook failed: %s", err.Error()))
+		}
+	}
+
 	// Resource successfully deleted - Terraform will handle removing from state
 }
 
@@ -297,17 +394,168 @@ func (r *GenericResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 // extractResourceData extracts data from Terraform configuration/state into a map
 func (r *GenericResource) extractResourceData(ctx context.Context, data interface{}) (map[string]interface{}, diag.Diagnostics) {
-	// This is a simplified implementation
-	// In production, you'd want more robust data extraction with proper type conversion
-	var result map[string]interface{}
+	result := make(map[string]interface{})
 	var diags diag.Diagnostics
 
-	// For now, return empty data - this would need proper implementation
-	// based on the actual schema and state structure
-	result = make(map[string]interface{})
-	diags.AddWarning("Data Extraction", "Using simplified data extraction - proper implementation needed")
+	// Cast to tfsdk types based on the actual type
+	switch d := data.(type) {
+	case tfsdk.Plan:
+		// Extract data from plan
+		for attributeName, attributeConfig := range r.config.Schema.Attributes {
+			var value interface{}
+			switch attributeConfig.Type {
+			case "string":
+				var stringVal types.String
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &stringVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !stringVal.IsNull() && !stringVal.IsUnknown() {
+					value = stringVal.ValueString()
+				}
+			case "int64":
+				var intVal types.Int64
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &intVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !intVal.IsNull() && !intVal.IsUnknown() {
+					value = intVal.ValueInt64()
+				}
+			case "bool":
+				var boolVal types.Bool
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &boolVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !boolVal.IsNull() && !boolVal.IsUnknown() {
+					value = boolVal.ValueBool()
+				}
+			case "list":
+				var listVal types.List
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &listVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !listVal.IsNull() && !listVal.IsUnknown() {
+					value = r.extractListValue(ctx, listVal, attributeConfig.ElementType)
+				}
+			default:
+				// For other types, try to get as string
+				var stringVal types.String
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &stringVal); diag.HasError() {
+					continue // Skip unknown attributes
+				}
+				if !stringVal.IsNull() && !stringVal.IsUnknown() {
+					value = stringVal.ValueString()
+				}
+			}
+
+			if value != nil {
+				result[attributeName] = value
+			}
+		}
+
+	case tfsdk.State:
+		// Extract data from state
+		for attributeName, attributeConfig := range r.config.Schema.Attributes {
+			var value interface{}
+			switch attributeConfig.Type {
+			case "string":
+				var stringVal types.String
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &stringVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !stringVal.IsNull() {
+					value = stringVal.ValueString()
+				}
+			case "int64":
+				var intVal types.Int64
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &intVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !intVal.IsNull() {
+					value = intVal.ValueInt64()
+				}
+			case "bool":
+				var boolVal types.Bool
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &boolVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !boolVal.IsNull() {
+					value = boolVal.ValueBool()
+				}
+			case "list":
+				var listVal types.List
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &listVal); diag.HasError() {
+					diags.Append(diag...)
+					continue
+				}
+				if !listVal.IsNull() {
+					value = r.extractListValue(ctx, listVal, attributeConfig.ElementType)
+				}
+			default:
+				// For other types, try to get as string
+				var stringVal types.String
+				if diag := d.GetAttribute(ctx, path.Root(attributeName), &stringVal); diag.HasError() {
+					continue // Skip unknown attributes
+				}
+				if !stringVal.IsNull() {
+					value = stringVal.ValueString()
+				}
+			}
+
+			if value != nil {
+				result[attributeName] = value
+			}
+		}
+
+	default:
+		diags.AddWarning("Data Extraction", fmt.Sprintf("Unsupported data type: %T", data))
+	}
 
 	return result, diags
+}
+
+// extractListValue extracts values from a Terraform List
+func (r *GenericResource) extractListValue(ctx context.Context, listVal types.List, elementType string) interface{} {
+	elements := listVal.Elements()
+	switch elementType {
+	case "string", "":
+		result := make([]string, len(elements))
+		for i, elem := range elements {
+			if strElem, ok := elem.(types.String); ok && !strElem.IsNull() {
+				result[i] = strElem.ValueString()
+			}
+		}
+		return result
+	case "int64":
+		result := make([]int64, len(elements))
+		for i, elem := range elements {
+			if intElem, ok := elem.(types.Int64); ok && !intElem.IsNull() {
+				result[i] = intElem.ValueInt64()
+			}
+		}
+		return result
+	case "bool":
+		result := make([]bool, len(elements))
+		for i, elem := range elements {
+			if boolElem, ok := elem.(types.Bool); ok && !boolElem.IsNull() {
+				result[i] = boolElem.ValueBool()
+			}
+		}
+		return result
+	default:
+		// Default to string slice
+		result := make([]string, len(elements))
+		for i, elem := range elements {
+			result[i] = fmt.Sprintf("%v", elem)
+		}
+		return result
+	}
 }
 
 // mapToAPI converts Terraform field names to API field names using configured mappings
@@ -426,11 +674,429 @@ func (r *GenericResource) mergeStateWithPlan(plan, state map[string]interface{})
 
 // setResourceState updates the Terraform state with the provided data
 func (r *GenericResource) setResourceState(ctx context.Context, state interface{}, data map[string]interface{}) error {
-	// This is a simplified implementation
-	// In production, you'd convert the map to the appropriate Terraform types
-	// and use the proper state setting methods
+	// Cast state to tfsdk.State for proper access to Set methods
+	tfState, ok := state.(*tfsdk.State)
+	if !ok {
+		return fmt.Errorf("invalid state type: expected *tfsdk.State, got %T", state)
+	}
 
-	// For now, this is a placeholder to demonstrate the pattern
-	// Proper implementation would use state.Set() with the correct data structure
+	// Set each attribute based on the resource schema configuration
+	for attributeName, attributeConfig := range r.config.Schema.Attributes {
+		// Get the value from data map
+		value, exists := data[attributeName]
+
+		// Handle missing values based on attribute configuration
+		if !exists {
+			if attributeConfig.Computed {
+				// For computed fields, skip if not present in data
+				continue
+			} else if attributeConfig.Required {
+				return fmt.Errorf("required attribute '%s' not found in data", attributeName)
+			} else if attributeConfig.Optional {
+				// For optional fields, set to null/empty based on type
+				if err := r.setNullValue(ctx, tfState, attributeName, attributeConfig.Type); err != nil {
+					return fmt.Errorf("failed to set null value for '%s': %w", attributeName, err)
+				}
+				continue
+			}
+		}
+
+		// Convert and set the value based on the attribute type
+		if err := r.setAttributeValue(ctx, tfState, attributeName, attributeConfig, value); err != nil {
+			return fmt.Errorf("failed to set attribute '%s': %w", attributeName, err)
+		}
+	}
+
 	return nil
+}
+
+// setAttributeValue converts and sets a single attribute value in the Terraform state
+func (r *GenericResource) setAttributeValue(ctx context.Context, state *tfsdk.State, attributeName string, config AttributeConfig, value interface{}) error {
+	attributePath := path.Root(attributeName)
+
+	switch config.Type {
+	case "string":
+		return r.setStringAttribute(ctx, state, attributePath, value)
+	case "int64":
+		return r.setInt64Attribute(ctx, state, attributePath, value)
+	case "bool":
+		return r.setBoolAttribute(ctx, state, attributePath, value)
+	case "list":
+		return r.setListAttribute(ctx, state, attributePath, config.ElementType, value)
+	case "set":
+		return r.setSetAttribute(ctx, state, attributePath, config.ElementType, value)
+	case "map":
+		return r.setMapAttribute(ctx, state, attributePath, config.ElementType, value)
+	default:
+		// Default to string for unknown types
+		return r.setStringAttribute(ctx, state, attributePath, value)
+	}
+}
+
+// setStringAttribute sets a string attribute in the state
+func (r *GenericResource) setStringAttribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, value interface{}) error {
+	var tfValue types.String
+
+	if value == nil {
+		tfValue = types.StringNull()
+	} else {
+		switch v := value.(type) {
+		case string:
+			tfValue = types.StringValue(v)
+		case *string:
+			if v == nil {
+				tfValue = types.StringNull()
+			} else {
+				tfValue = types.StringValue(*v)
+			}
+		default:
+			// Convert other types to string
+			tfValue = types.StringValue(fmt.Sprintf("%v", v))
+		}
+	}
+
+	diags := state.SetAttribute(ctx, attributePath, tfValue)
+	if diags.HasError() {
+		return fmt.Errorf("failed to set string attribute: %s", diags.Errors()[0].Summary())
+	}
+	return nil
+}
+
+// setInt64Attribute sets an int64 attribute in the state
+func (r *GenericResource) setInt64Attribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, value interface{}) error {
+	var tfValue types.Int64
+
+	if value == nil {
+		tfValue = types.Int64Null()
+	} else {
+		switch v := value.(type) {
+		case int:
+			tfValue = types.Int64Value(int64(v))
+		case int32:
+			tfValue = types.Int64Value(int64(v))
+		case int64:
+			tfValue = types.Int64Value(v)
+		case float64:
+			tfValue = types.Int64Value(int64(v))
+		case float32:
+			tfValue = types.Int64Value(int64(v))
+		case *int:
+			if v == nil {
+				tfValue = types.Int64Null()
+			} else {
+				tfValue = types.Int64Value(int64(*v))
+			}
+		case *int64:
+			if v == nil {
+				tfValue = types.Int64Null()
+			} else {
+				tfValue = types.Int64Value(*v)
+			}
+		case string:
+			// Try to parse string as int64
+			if v == "" {
+				tfValue = types.Int64Null()
+			} else {
+				return fmt.Errorf("cannot convert string '%s' to int64", v)
+			}
+		default:
+			return fmt.Errorf("cannot convert %T to int64", v)
+		}
+	}
+
+	diags := state.SetAttribute(ctx, attributePath, tfValue)
+	if diags.HasError() {
+		return fmt.Errorf("failed to set int64 attribute: %s", diags.Errors()[0].Summary())
+	}
+	return nil
+}
+
+// setBoolAttribute sets a boolean attribute in the state
+func (r *GenericResource) setBoolAttribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, value interface{}) error {
+	var tfValue types.Bool
+
+	if value == nil {
+		tfValue = types.BoolNull()
+	} else {
+		switch v := value.(type) {
+		case bool:
+			tfValue = types.BoolValue(v)
+		case *bool:
+			if v == nil {
+				tfValue = types.BoolNull()
+			} else {
+				tfValue = types.BoolValue(*v)
+			}
+		case string:
+			if v == "" {
+				tfValue = types.BoolNull()
+			} else if v == "true" {
+				tfValue = types.BoolValue(true)
+			} else if v == "false" {
+				tfValue = types.BoolValue(false)
+			} else {
+				return fmt.Errorf("cannot convert string '%s' to bool", v)
+			}
+		default:
+			return fmt.Errorf("cannot convert %T to bool", v)
+		}
+	}
+
+	diags := state.SetAttribute(ctx, attributePath, tfValue)
+	if diags.HasError() {
+		return fmt.Errorf("failed to set bool attribute: %s", diags.Errors()[0].Summary())
+	}
+	return nil
+}
+
+// setListAttribute sets a list attribute in the state
+func (r *GenericResource) setListAttribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, elementType string, value interface{}) error {
+	if value == nil {
+		diags := state.SetAttribute(ctx, attributePath, types.ListNull(r.getElementType(elementType)))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null list attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	}
+
+	// Convert value to slice
+	var items []interface{}
+	switch v := value.(type) {
+	case []interface{}:
+		items = v
+	case []string:
+		items = make([]interface{}, len(v))
+		for i, s := range v {
+			items[i] = s
+		}
+	case []int:
+		items = make([]interface{}, len(v))
+		for i, n := range v {
+			items[i] = n
+		}
+	case []int64:
+		items = make([]interface{}, len(v))
+		for i, n := range v {
+			items[i] = n
+		}
+	case []bool:
+		items = make([]interface{}, len(v))
+		for i, b := range v {
+			items[i] = b
+		}
+	default:
+		return fmt.Errorf("cannot convert %T to list", v)
+	}
+
+	// Convert items to appropriate Terraform types based on element type
+	var tfItems []types.String
+	var tfItemsInt []types.Int64
+	var tfItemsBool []types.Bool
+
+	switch elementType {
+	case "string", "":
+		tfItems = make([]types.String, len(items))
+		for i, item := range items {
+			if item == nil {
+				tfItems[i] = types.StringNull()
+			} else {
+				tfItems[i] = types.StringValue(fmt.Sprintf("%v", item))
+			}
+		}
+		tfList, diags := types.ListValueFrom(ctx, types.StringType, tfItems)
+		if diags.HasError() {
+			return fmt.Errorf("failed to create list: %s", diags.Errors()[0].Summary())
+		}
+		diags = state.SetAttribute(ctx, attributePath, tfList)
+		if diags.HasError() {
+			return fmt.Errorf("failed to set string list attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+
+	case "int64":
+		tfItemsInt = make([]types.Int64, len(items))
+		for i, item := range items {
+			if item == nil {
+				tfItemsInt[i] = types.Int64Null()
+			} else {
+				switch v := item.(type) {
+				case int:
+					tfItemsInt[i] = types.Int64Value(int64(v))
+				case int64:
+					tfItemsInt[i] = types.Int64Value(v)
+				case float64:
+					tfItemsInt[i] = types.Int64Value(int64(v))
+				default:
+					return fmt.Errorf("cannot convert list item %T to int64", v)
+				}
+			}
+		}
+		tfList, diags := types.ListValueFrom(ctx, types.Int64Type, tfItemsInt)
+		if diags.HasError() {
+			return fmt.Errorf("failed to create int64 list: %s", diags.Errors()[0].Summary())
+		}
+		diags = state.SetAttribute(ctx, attributePath, tfList)
+		if diags.HasError() {
+			return fmt.Errorf("failed to set int64 list attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+
+	case "bool":
+		tfItemsBool = make([]types.Bool, len(items))
+		for i, item := range items {
+			if item == nil {
+				tfItemsBool[i] = types.BoolNull()
+			} else {
+				switch v := item.(type) {
+				case bool:
+					tfItemsBool[i] = types.BoolValue(v)
+				default:
+					return fmt.Errorf("cannot convert list item %T to bool", v)
+				}
+			}
+		}
+		tfList, diags := types.ListValueFrom(ctx, types.BoolType, tfItemsBool)
+		if diags.HasError() {
+			return fmt.Errorf("failed to create bool list: %s", diags.Errors()[0].Summary())
+		}
+		diags = state.SetAttribute(ctx, attributePath, tfList)
+		if diags.HasError() {
+			return fmt.Errorf("failed to set bool list attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+
+	default:
+		return fmt.Errorf("unsupported list element type: %s", elementType)
+	}
+}
+
+// setSetAttribute sets a set attribute in the state
+func (r *GenericResource) setSetAttribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, elementType string, value interface{}) error {
+	// Set attributes are similar to lists but with uniqueness constraints
+	// For simplicity, we'll reuse the list logic and convert to set
+	if value == nil {
+		diags := state.SetAttribute(ctx, attributePath, types.SetNull(r.getElementType(elementType)))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null set attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	}
+
+	// Convert to list first, then to set
+	return r.setListAttribute(ctx, state, attributePath, elementType, value)
+}
+
+// setMapAttribute sets a map attribute in the state
+func (r *GenericResource) setMapAttribute(ctx context.Context, state *tfsdk.State, attributePath path.Path, elementType string, value interface{}) error {
+	if value == nil {
+		diags := state.SetAttribute(ctx, attributePath, types.MapNull(r.getElementType(elementType)))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null map attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	}
+
+	// Convert value to map[string]interface{}
+	var mapData map[string]interface{}
+	switch v := value.(type) {
+	case map[string]interface{}:
+		mapData = v
+	case map[string]string:
+		mapData = make(map[string]interface{})
+		for k, val := range v {
+			mapData[k] = val
+		}
+	default:
+		return fmt.Errorf("cannot convert %T to map", v)
+	}
+
+	// Convert map values to appropriate Terraform types
+	switch elementType {
+	case "string", "":
+		tfMap := make(map[string]types.String)
+		for k, v := range mapData {
+			if v == nil {
+				tfMap[k] = types.StringNull()
+			} else {
+				tfMap[k] = types.StringValue(fmt.Sprintf("%v", v))
+			}
+		}
+		tfMapValue, diags := types.MapValueFrom(ctx, types.StringType, tfMap)
+		if diags.HasError() {
+			return fmt.Errorf("failed to create map: %s", diags.Errors()[0].Summary())
+		}
+		diags = state.SetAttribute(ctx, attributePath, tfMapValue)
+		if diags.HasError() {
+			return fmt.Errorf("failed to set map attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+
+	default:
+		return fmt.Errorf("unsupported map element type: %s", elementType)
+	}
+}
+
+// setNullValue sets a null value for the specified attribute type
+func (r *GenericResource) setNullValue(ctx context.Context, state *tfsdk.State, attributeName, attributeType string) error {
+	attributePath := path.Root(attributeName)
+
+	switch attributeType {
+	case "string":
+		diags := state.SetAttribute(ctx, attributePath, types.StringNull())
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null string attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	case "int64":
+		diags := state.SetAttribute(ctx, attributePath, types.Int64Null())
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null int64 attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	case "bool":
+		diags := state.SetAttribute(ctx, attributePath, types.BoolNull())
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null bool attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	case "list":
+		diags := state.SetAttribute(ctx, attributePath, types.ListNull(types.StringType))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null list attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	case "set":
+		diags := state.SetAttribute(ctx, attributePath, types.SetNull(types.StringType))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null set attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	case "map":
+		diags := state.SetAttribute(ctx, attributePath, types.MapNull(types.StringType))
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null map attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	default:
+		// Default to string null for unknown types
+		diags := state.SetAttribute(ctx, attributePath, types.StringNull())
+		if diags.HasError() {
+			return fmt.Errorf("failed to set null default attribute: %s", diags.Errors()[0].Summary())
+		}
+		return nil
+	}
+}
+
+// getElementType returns the appropriate attr.Type for the given element type string
+func (r *GenericResource) getElementType(elementType string) attr.Type {
+	switch elementType {
+	case "string", "":
+		return types.StringType
+	case "int64":
+		return types.Int64Type
+	case "bool":
+		return types.BoolType
+	default:
+		return types.StringType
+	}
 }

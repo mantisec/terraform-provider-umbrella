@@ -8,7 +8,7 @@ provider:
 
   # API client configuration
   api:
-    base_url: "https://api.umbrella.com"
+    base_url: "https://api.example.com"
     timeout: "30s"
     retry_attempts: 3
     retry_delay: "1s"

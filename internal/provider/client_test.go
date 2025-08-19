@@ -260,7 +260,7 @@ func TestAPIClient(t *testing.T) {
 	}
 
 	auth := NewBearerTokenAuth("test-token")
-	client := NewAPIClient(config, auth)
+	client := NewAPIClientWithConfig(config, auth)
 
 	ctx := context.Background()
 
@@ -309,7 +309,7 @@ func TestAPIClient_DefaultConfiguration(t *testing.T) {
 	}
 
 	auth := NewBearerTokenAuth("test-token")
-	client := NewAPIClient(config, auth)
+	client := NewAPIClientWithConfig(config, auth)
 
 	// Verify defaults are applied
 	if client.config.Timeout != 30*time.Second {
@@ -326,39 +326,5 @@ func TestAPIClient_DefaultConfiguration(t *testing.T) {
 
 	if accept, exists := client.config.DefaultHeaders["Accept"]; !exists || accept != "application/json" {
 		t.Error("Expected default Accept header to be 'application/json'")
-	}
-}
-
-// TestNewAPIClient_BackwardCompatibility tests the backward compatibility client
-func TestNewAPIClient_BackwardCompatibility(t *testing.T) {
-	// Mock OAuth2 server for the backward compatible client
-	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{
-			"access_token": "mock-token",
-			"token_type": "Bearer",
-			"expires_in": 3600
-		}`))
-	}))
-	defer tokenServer.Close()
-
-	// Extract the base URL for testing (remove /auth/v2/token path)
-	baseURL := tokenServer.URL
-
-	ctx := context.Background()
-	client, err := newAPIClient(ctx, "test-key", "test-secret", "test-org", baseURL)
-
-	// We expect this to fail in the test environment since we can't make real HTTP calls
-	// But we can test that the client structure is created correctly
-	if err != nil {
-		t.Logf("Expected authentication error in test environment: %v", err)
-	}
-
-	// Verify client structure even if authentication failed
-	if client != nil {
-		if client.GetOrgID() != "test-org" {
-			t.Errorf("Expected org ID 'test-org', got '%s'", client.GetOrgID())
-		}
 	}
 }

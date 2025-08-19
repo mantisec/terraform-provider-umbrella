@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -9,7 +8,7 @@ import (
 // TestNewResourceFactory tests resource factory creation
 func TestNewResourceFactory(t *testing.T) {
 	providerName := "test-provider"
-	client := &BackwardCompatClient{}
+	client := &APIClient{}
 
 	factory := NewResourceFactory(providerName, client)
 
@@ -28,7 +27,7 @@ func TestNewResourceFactory(t *testing.T) {
 
 // TestResourceFactory_CreateResource tests resource creation from configuration
 func TestResourceFactory_CreateResource(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 
 	config := &ResourceConfig{
 		Name:        "test_resource",
@@ -66,77 +65,9 @@ func TestResourceFactory_CreateResource(t *testing.T) {
 	}
 }
 
-// TestResourceFactory_GetBuiltInResourceConfigs tests built-in resource configurations
-func TestResourceFactory_GetBuiltInResourceConfigs(t *testing.T) {
-	factory := NewResourceFactory("testprovider", &BackwardCompatClient{})
-
-	configs := factory.GetBuiltInResourceConfigs()
-
-	if len(configs) == 0 {
-		t.Error("Expected at least one built-in resource configuration")
-	}
-
-	// Verify tunnel resource is included
-	foundTunnel := false
-	for _, config := range configs {
-		if config.Name == "tunnel" {
-			foundTunnel = true
-
-			// Verify basic configuration structure
-			if config.TypeName != "testprovider_tunnel" {
-				t.Errorf("Expected tunnel type name 'testprovider_tunnel', got '%s'", config.TypeName)
-			}
-
-			if config.Description == "" {
-				t.Error("Expected tunnel description to be set")
-			}
-
-			// Verify endpoints are set
-			if config.Endpoints.Create == "" {
-				t.Error("Expected tunnel create endpoint to be set")
-			}
-
-			// Verify schema has required attributes
-			if _, exists := config.Schema.Attributes["id"]; !exists {
-				t.Error("Expected tunnel schema to have 'id' attribute")
-			}
-
-			break
-		}
-	}
-
-	if !foundTunnel {
-		t.Error("Expected to find tunnel resource in built-in configurations")
-	}
-}
-
-// TestResourceFactory_CreateTunnelResource tests tunnel resource creation
-func TestResourceFactory_CreateTunnelResource(t *testing.T) {
-	factory := NewResourceFactory("testprovider", &BackwardCompatClient{})
-
-	resource := factory.CreateTunnelResource()
-
-	if resource == nil {
-		t.Fatal("CreateTunnelResource returned nil")
-	}
-
-	// Verify it's a GenericResource with tunnel configuration
-	if genericResource, ok := resource.(*GenericResource); ok {
-		if genericResource.config == nil {
-			t.Fatal("Expected resource to have configuration")
-		}
-
-		if genericResource.config.Name != "tunnel" {
-			t.Errorf("Expected resource name 'tunnel', got '%s'", genericResource.config.Name)
-		}
-	} else {
-		t.Error("Expected resource to be of type *GenericResource")
-	}
-}
-
 // TestNewResourceRegistry tests resource registry creation
 func TestNewResourceRegistry(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 	registry := NewResourceRegistry(factory)
 
 	if registry == nil {
@@ -158,7 +89,7 @@ func TestNewResourceRegistry(t *testing.T) {
 
 // TestResourceRegistry_RegisterResource tests resource registration
 func TestResourceRegistry_RegisterResource(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 	registry := NewResourceRegistry(factory)
 
 	// Test valid resource registration
@@ -207,7 +138,7 @@ func TestResourceRegistry_RegisterResource(t *testing.T) {
 
 // TestResourceRegistry_RegisterResource_ValidationErrors tests validation error handling
 func TestResourceRegistry_RegisterResource_ValidationErrors(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 	registry := NewResourceRegistry(factory)
 
 	tests := []struct {
@@ -320,30 +251,9 @@ func TestResourceRegistry_RegisterResource_ValidationErrors(t *testing.T) {
 	}
 }
 
-// TestResourceRegistry_RegisterBuiltInResources tests built-in resource registration
-func TestResourceRegistry_RegisterBuiltInResources(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
-	registry := NewResourceRegistry(factory)
-
-	err := registry.RegisterBuiltInResources()
-	if err != nil {
-		t.Fatalf("RegisterBuiltInResources failed: %v", err)
-	}
-
-	// Verify built-in resources are registered
-	if len(registry.resources) == 0 {
-		t.Error("Expected built-in resources to be registered")
-	}
-
-	// Verify tunnel resource is registered
-	if _, exists := registry.resources["tunnel"]; !exists {
-		t.Error("Expected tunnel resource to be registered")
-	}
-}
-
 // TestResourceRegistry_GetResourceConstructors tests constructor generation
 func TestResourceRegistry_GetResourceConstructors(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 	registry := NewResourceRegistry(factory)
 
 	// Register a test resource
@@ -388,7 +298,7 @@ func TestResourceRegistry_GetResourceConstructors(t *testing.T) {
 
 // TestResourceRegistry_GetRegisteredResources tests getting registered resources
 func TestResourceRegistry_GetRegisteredResources(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
+	factory := NewResourceFactory("test", &APIClient{})
 	registry := NewResourceRegistry(factory)
 
 	// Register multiple resources
@@ -457,7 +367,7 @@ func TestResourceRegistry_GetRegisteredResources(t *testing.T) {
 
 // TestExampleResourceFactoryUsage tests the example usage function
 func TestExampleResourceFactoryUsage(t *testing.T) {
-	client := &BackwardCompatClient{}
+	client := &APIClient{}
 	providerName := "test"
 
 	// This should not panic and should return constructors
@@ -478,26 +388,5 @@ func TestExampleResourceFactoryUsage(t *testing.T) {
 		if resource == nil {
 			t.Errorf("Constructor %d returned nil resource", i)
 		}
-	}
-}
-
-// TestResourceFactoryConfigurationIntegrity tests that configurations maintain integrity
-func TestResourceFactoryConfigurationIntegrity(t *testing.T) {
-	factory := NewResourceFactory("test", &BackwardCompatClient{})
-
-	// Get the tunnel config
-	tunnelConfig := GetTunnelResourceConfig("test")
-
-	// Verify that creating a resource doesn't modify the original config
-	originalEndpoints := tunnelConfig.Endpoints
-	resource := factory.CreateResource(tunnelConfig)
-
-	if resource == nil {
-		t.Fatal("CreateResource returned nil")
-	}
-
-	// Verify endpoints are unchanged
-	if !reflect.DeepEqual(tunnelConfig.Endpoints, originalEndpoints) {
-		t.Error("Expected original config to remain unchanged after resource creation")
 	}
 }

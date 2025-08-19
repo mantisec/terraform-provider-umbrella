@@ -13,11 +13,11 @@ import (
 // ResourceFactory creates resources based on configuration
 type ResourceFactory struct {
 	providerName string
-	client       *BackwardCompatClient
+	client       *APIClient
 }
 
 // NewResourceFactory creates a new resource factory
-func NewResourceFactory(providerName string, client *BackwardCompatClient) *ResourceFactory {
+func NewResourceFactory(providerName string, client *APIClient) *ResourceFactory {
 	return &ResourceFactory{
 		providerName: providerName,
 		client:       client,
@@ -26,23 +26,11 @@ func NewResourceFactory(providerName string, client *BackwardCompatClient) *Reso
 
 // CreateResource creates a resource based on the provided configuration
 func (f *ResourceFactory) CreateResource(config *ResourceConfig) resource.Resource {
-	return NewGenericResource(config)
-}
-
-// GetBuiltInResourceConfigs returns configurations for built-in resources
-// This demonstrates how resources can be defined through configuration rather than hardcoded
-func (f *ResourceFactory) GetBuiltInResourceConfigs() []*ResourceConfig {
-	return []*ResourceConfig{
-		GetTunnelResourceConfig(f.providerName),
-		// Additional resources can be added here or loaded from external configuration
+	resource := &GenericResource{
+		client: f.client,
+		config: config,
 	}
-}
-
-// CreateTunnelResource creates a tunnel resource using the new generic system
-// This serves as an example of how to create resources using the factory pattern
-func (f *ResourceFactory) CreateTunnelResource() resource.Resource {
-	config := GetTunnelResourceConfig(f.providerName)
-	return f.CreateResource(config)
+	return resource
 }
 
 // -----------------------------------------------------------------------------
@@ -79,19 +67,6 @@ func (r *ResourceRegistry) RegisterResource(config *ResourceConfig) error {
 	}
 
 	r.resources[config.Name] = config
-	return nil
-}
-
-// RegisterBuiltInResources registers all built-in resource configurations
-func (r *ResourceRegistry) RegisterBuiltInResources() error {
-	configs := r.factory.GetBuiltInResourceConfigs()
-
-	for _, config := range configs {
-		if err := r.RegisterResource(config); err != nil {
-			return fmt.Errorf("failed to register built-in resource %s: %w", config.Name, err)
-		}
-	}
-
 	return nil
 }
 
@@ -182,50 +157,24 @@ func (r *ResourceRegistry) validateResourceConfig(config *ResourceConfig) error 
 // -----------------------------------------------------------------------------
 
 // ExampleResourceFactoryUsage demonstrates how to use the resource factory system
-func ExampleResourceFactoryUsage(providerName string, client *BackwardCompatClient) []func() resource.Resource {
+func ExampleResourceFactoryUsage(providerName string, client *APIClient) []func() resource.Resource {
 	// Create factory and registry
 	factory := NewResourceFactory(providerName, client)
 	registry := NewResourceRegistry(factory)
 
-	// Register built-in resources
-	if err := registry.RegisterBuiltInResources(); err != nil {
-		// In production, handle this error appropriately
-		panic(fmt.Sprintf("Failed to register built-in resources: %v", err))
+	// Load resource configurations from directory
+	configs, err := LoadResourceConfigsFromDirectory("configs/resources")
+	if err != nil {
+		// Return empty slice if configs can't be loaded (e.g., during testing)
+		return []func() resource.Resource{}
 	}
 
-	// Create custom resource configuration (example)
-	customConfig := &ResourceConfig{
-		Name:        "custom_resource",
-		TypeName:    providerName + "_custom_resource",
-		Description: "Custom resource example",
-		Endpoints: EndpointConfig{
-			Create: "/v1/custom/{org_id}/resources",
-			Read:   "/v1/custom/{org_id}/resources/{id}",
-			Update: "/v1/custom/{org_id}/resources/{id}",
-			Delete: "/v1/custom/{org_id}/resources/{id}",
-		},
-		Schema: SchemaConfig{
-			Attributes: map[string]AttributeConfig{
-				"id": {
-					Type:        "string",
-					Computed:    true,
-					Description: "Resource identifier",
-				},
-				"name": {
-					Type:        "string",
-					Required:    true,
-					Description: "Resource name",
-				},
-			},
-		},
-		FieldMappings: map[string]string{},
-		Defaults:      map[string]interface{}{},
-	}
-
-	// Register custom resource
-	if err := registry.RegisterResource(customConfig); err != nil {
-		// In production, handle this error appropriately
-		panic(fmt.Sprintf("Failed to register custom resource: %v", err))
+	// Register loaded configurations
+	for _, config := range configs {
+		if err := registry.RegisterResource(config); err != nil {
+			// In production, handle this error appropriately
+			panic(fmt.Sprintf("Failed to register resource %s: %v", config.Name, err))
+		}
 	}
 
 	// Return resource constructors for the provider
